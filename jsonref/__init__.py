@@ -96,7 +96,7 @@ class JsonRef(LazyProxy):
             raise ValueError("Not a valid json reference object: %s" % refobj)
         self.__reference__ = refobj
         self.base_uri = base_uri
-        self.loader = loader or jsonloader
+        self.loader = jsonloader if loader is None else loader
         self.jsonschema = jsonschema
         self.load_on_repr = load_on_repr
         self.merge_props = merge_props
