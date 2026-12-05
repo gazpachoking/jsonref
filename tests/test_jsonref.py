@@ -263,6 +263,41 @@ class TestJsonRef(object):
         # Make sure we only called the loader once
         loader.assert_called_once_with("foo")
 
+    @pytest.mark.parametrize("refuse_truth", [False, True])
+    def test_custom_loader_without_truth_value(
+        self, parametrized_replace_refs, monkeypatch, refuse_truth
+    ):
+        calls = []
+
+        class Loader(dict):
+            def __call__(self, uri):
+                calls.append(uri)
+                return {"value": 42}
+
+        class NoTruthLoader(Loader):
+            def __bool__(self):
+                raise ValueError("loader has no truth value")
+
+        loader = NoTruthLoader() if refuse_truth else Loader()
+
+        def unexpected_default(uri):
+            pytest.fail("explicit loader was replaced with the default")
+
+        monkeypatch.setattr("jsonref.jsonloader", unexpected_default)
+        result = parametrized_replace_refs(
+            {"$ref": "https://example.invalid/data.json#/value"}, loader=loader
+        )
+        assert result == 42
+        assert calls == ["https://example.invalid/data.json"]
+
+    def test_none_loader_uses_default(self, monkeypatch):
+        loader = mock.Mock(return_value=42)
+        monkeypatch.setattr("jsonref.jsonloader", loader)
+        result = JsonRef({"$ref": "foo"}, loader=None)
+        loader.assert_not_called()
+        assert result == 42
+        loader.assert_called_once_with("foo")
+
     def test_base_uri_resolution(self, parametrized_replace_refs):
         json = {"$ref": "foo"}
         loader = mock.Mock(return_value=17)
