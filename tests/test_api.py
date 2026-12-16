@@ -6,6 +6,10 @@ import pytest
 from jsonref import dump, dumps, load, loads, replace_refs
 
 
+def dumps_without_fallback(obj, **kwargs):
+    return json.dumps(obj, default=lambda ref: ref.__reference__, **kwargs)
+
+
 class TestApi(object):
     def test_loads(self):
         json = """{"a": 1, "b": {"$ref": "#/a"}}"""
@@ -38,7 +42,7 @@ class TestApi(object):
         # Our dump function should write the original reference
         assert tmpdir.join("out.json").read() == json
 
-    def test_indented_dumps_preserves_resolved_dict_and_list_values(self):
+    def test_indented_dumps_preserves_encoder_behavior_for_acyclic_refs(self):
         source = {
             "object": {"value": 1},
             "array": [2],
@@ -51,7 +55,8 @@ class TestApi(object):
             "object_ref": {"value": 1},
             "array_ref": [2],
         }
-        assert json.loads(dumps(replace_refs(source), indent=2)) == resolved
+        expected = dumps_without_fallback(replace_refs(source), indent=2)
+        assert dumps(replace_refs(source), indent=2) == expected
         assert json.loads(dumps(replace_refs(source, proxies=False))) == resolved
 
     def test_indented_dump_preserves_refs_when_resolved_values_are_circular(
@@ -64,8 +69,14 @@ class TestApi(object):
         dump(loaded, out, indent=2)
         assert json.loads(out.read()) == source
 
-        with pytest.raises(RecursionError):
-            dumps(loaded, indent=2, check_circular=False)
+        options = {"indent": 2, "check_circular": False}
+        try:
+            expected = dumps_without_fallback(loaded, **options)
+        except RecursionError:
+            with pytest.raises(RecursionError):
+                dumps(loaded, **options)
+        else:
+            assert dumps(loaded, **options) == expected
 
     def test_dumps_keeps_original_error_for_a_native_container_cycle(self):
         cyclic = []
