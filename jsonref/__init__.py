@@ -237,6 +237,12 @@ def jsonloader(uri, **kwargs):
     Provides a callable which takes a URI, and returns the loaded JSON referred
     to by that URI. Uses :mod:`requests` if available for HTTP URIs, and falls
     back to :mod:`urllib`.
+
+    .. warning::
+        This default loader accesses ``file://`` paths and fetches remote
+        ``http://`` and ``https://`` URIs. Do not use it with untrusted JSON
+        documents unless you restrict or replace it with a custom ``loader``
+        to prevent local file reads and server-side request forgery (SSRF).
     """
     scheme = urlparse.urlsplit(uri).scheme
 
@@ -302,7 +308,9 @@ def replace_refs(
         reference objects replaced by :class:`JsonRef` instances
     :param base_uri: URI to resolve relative references against
     :param loader: Callable that takes a URI and returns the parsed JSON
-        (defaults to global ``jsonloader``, a :class:`JsonLoader` instance)
+        (defaults to :func:`jsonloader`). Supply a custom ``loader`` when
+        processing untrusted documents because :func:`jsonloader` reads
+        ``file://`` URIs and fetches remote ``http://`` and ``https://`` URLs.
     :param jsonschema: Flag to turn on `JSON Schema mode
         <http://json-schema.org/latest/json-schema-core.html#anchor25>`_.
         'id' or '$id' keyword changes the `base_uri` for references contained

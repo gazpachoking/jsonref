@@ -157,6 +157,21 @@ referred to by that URI.
 The :func:`jsonloader` function is provided to fill this role. It handles http, https,
 and file references.
 
+.. warning::
+
+    By default, :func:`replace_refs`, :func:`load`, :func:`loads`, and :func:`load_uri`
+    use :func:`jsonloader`, which reads local ``file://`` URIs and fetches ``http://``
+    and ``https://`` URIs (plus any other scheme supported by
+    :func:`urllib.request.urlopen`). Processing untrusted JSON documents with the
+    default loader can expose local files or cause server-side request forgery (SSRF).
+    When handling untrusted input, pass a custom ``loader`` that restricts permitted
+    schemes and hosts or rejects external URIs altogether::
+
+        def disallow_external_refs(uri):
+            raise ValueError(f"External reference resolution is disabled: {uri}")
+
+        result = jsonref.loads(untrusted_json, loader=disallow_external_refs)
+
 .. autofunction:: jsonloader
 
 If you wish to pass extra arguments to :func:`json.loads` call, they can be passed
