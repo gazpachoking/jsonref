@@ -551,6 +551,38 @@ def dump(obj, fp, **kwargs):
     fp.write(dumps(obj, **kwargs))
 
 
+def _restore_refs(obj, _active=None):
+    """Replace JsonRef proxies with their original reference objects for dumping."""
+    if issubclass(type(obj), JsonRef):
+        obj = obj.__reference__
+    if isinstance(obj, tuple):
+        return tuple(_restore_refs(v, _active) for v in obj)
+    if not isinstance(obj, (dict, list)):
+        return obj
+    if _active is None:
+        _active = {}
+    oid = id(obj)
+    if oid in _active:
+        return _active[oid]
+    if isinstance(obj, dict):
+        result = {}
+        _active[oid] = result
+        try:
+            for k, v in obj.items():
+                result[k] = _restore_refs(v, _active)
+        finally:
+            del _active[oid]
+        return result
+    result = []
+    _active[oid] = result
+    try:
+        for v in obj:
+            result.append(_restore_refs(v, _active))
+    finally:
+        del _active[oid]
+    return result
+
+
 def dumps(obj, **kwargs):
     """
     Serialize `obj`, which may contain :class:`JsonRef` objects, to a JSON
@@ -561,8 +593,24 @@ def dumps(obj, **kwargs):
     :param kwargs: Keyword arguments are the same as to :func:`json.dumps`
 
     """
-    kwargs["cls"] = _ref_encoder_factory(kwargs.get("cls", json.JSONEncoder))
-    return json.dumps(obj, **kwargs)
+    cls = kwargs.get("cls", json.JSONEncoder)
+    kwargs["cls"] = _ref_encoder_factory(cls)
+    try:
+        return json.dumps(obj, **kwargs)
+    except ValueError as error:
+        if (
+            str(error) != "Circular reference detected"
+            or cls is not json.JSONEncoder
+            or kwargs.get("default") is not None
+            or not kwargs.get("check_circular", True)
+        ):
+            raise
+        # The indented encoder can follow references into a circular graph.
+        try:
+            return json.dumps(_restore_refs(obj), **kwargs)
+        except (TypeError, ValueError, RecursionError):
+            pass
+        raise
 
 
 def _ref_encoder_factory(cls):
