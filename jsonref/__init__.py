@@ -543,6 +543,38 @@ def dump(obj, fp, **kwargs):
     fp.write(dumps(obj, **kwargs))
 
 
+def _restore_refs(obj, _active=None):
+    """Replace JsonRef proxies with their original reference objects for dumping."""
+    if issubclass(type(obj), JsonRef):
+        obj = obj.__reference__
+    if isinstance(obj, tuple):
+        return tuple(_restore_refs(v, _active) for v in obj)
+    if not isinstance(obj, (dict, list)):
+        return obj
+    if _active is None:
+        _active = {}
+    oid = id(obj)
+    if oid in _active:
+        return _active[oid]
+    if isinstance(obj, dict):
+        result = {}
+        _active[oid] = result
+        try:
+            for k, v in obj.items():
+                result[k] = _restore_refs(v, _active)
+        finally:
+            del _active[oid]
+        return result
+    result = []
+    _active[oid] = result
+    try:
+        for v in obj:
+            result.append(_restore_refs(v, _active))
+    finally:
+        del _active[oid]
+    return result
+
+
 def dumps(obj, **kwargs):
     """
     Serialize `obj`, which may contain :class:`JsonRef` objects, to a JSON
@@ -554,7 +586,7 @@ def dumps(obj, **kwargs):
 
     """
     kwargs["cls"] = _ref_encoder_factory(kwargs.get("cls", json.JSONEncoder))
-    return json.dumps(obj, **kwargs)
+    return json.dumps(_restore_refs(obj), **kwargs)
 
 
 def _ref_encoder_factory(cls):
