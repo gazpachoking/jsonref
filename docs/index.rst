@@ -98,26 +98,28 @@ properties. This behavior should not be used if you want your JSON documents to 
 usable with the widest possible array of tools.
 
 A note on ``base_uri``
---------------------
+----------------------
 
-A common question is how to reference other documents from the local filesystem. This is
-easy if you provide the correct ``base_uri`` to the :func:`replace_refs` function (or
-the other utility functions.) For example, if you have several files in a folder like
-this::
+A common question is how to reference other documents from the local filesystem. Set
+``base_uri`` to the URI of the document that contains the ``$ref`` references (not the
+URI of the target document being referenced), and pass it to :func:`replace_refs` or
+the loader functions. Relative references are resolved against ``base_uri`` using
+:func:`urllib.parse.urljoin`.
 
-    file-a.json
-    file-b.json
-
-If ``file-a.json`` has a reference like ``{"$ref": "file-b.json"}`` you could load them
-like this::
+For example, suppose ``folder/file-a.json`` contains ``{"$ref": "../file-b.json"}``::
 
     from pathlib import Path
     import jsonref
 
-    file_a_path = Path("file-a.json").absolute()
+    file_a_path = Path("folder/file-a.json").resolve()
 
     with file_a_path.open() as file_a:
         result = jsonref.load(file_a, base_uri=file_a_path.as_uri())
+
+Passing ``file_a_path.as_uri()`` ensures ``../file-b.json`` resolves relative to
+``folder/file-a.json``. If you pass a directory URI instead of a file URI, include a
+trailing ``/`` (for example, ``f"{file_a_path.parent.as_uri()}/"``), because
+:func:`urllib.parse.urljoin` treats a path without a trailing slash as a filename.
 
 
 :class:`JsonRef` Objects

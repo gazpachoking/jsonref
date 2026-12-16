@@ -61,7 +61,8 @@ class JsonRef(LazyProxy):
             instance will be created. If `obj` is not a JSON reference object,
             a deep copy of it will be created with all contained JSON
             reference objects replaced by :class:`JsonRef` instances
-        :param base_uri: URI to resolve relative references against
+        :param base_uri: URI of the document being loaded, used to resolve
+            relative references against
         :param loader: Callable that takes a URI and returns the parsed JSON
             (defaults to global ``jsonloader``)
         :param jsonschema: Flag to turn on `JSON Schema mode
@@ -300,7 +301,8 @@ def replace_refs(
         instance will be created. If `obj` is not a JSON reference object,
         a deep copy of it will be created with all contained JSON
         reference objects replaced by :class:`JsonRef` instances
-    :param base_uri: URI to resolve relative references against
+    :param base_uri: URI of the document being loaded, used to resolve relative
+        references against
     :param loader: Callable that takes a URI and returns the parsed JSON
         (defaults to global ``jsonloader``, a :class:`JsonLoader` instance)
     :param jsonschema: Flag to turn on `JSON Schema mode
