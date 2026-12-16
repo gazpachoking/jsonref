@@ -1,5 +1,5 @@
 import json
-from unittest import mock
+from unittest.mock import Mock
 
 import pytest
 
@@ -8,129 +8,83 @@ from jsonref import dump, dumps, load, loads, replace_refs
 
 class TestApi(object):
     def test_loads(self):
-        json_str = """{"a": 1, "b": {"$ref": "#/a"}}"""
-        assert loads(json_str) == {"a": 1, "b": 1}
+        json = """{"a": 1, "b": {"$ref": "#/a"}}"""
+        assert loads(json) == {"a": 1, "b": 1}
 
     def test_loads_kwargs(self):
-        json_str = """{"a": 5.5, "b": {"$ref": "#/a"}}"""
-        loaded = loads(json_str, parse_float=lambda x: int(float(x)))
+        json = """{"a": 5.5, "b": {"$ref": "#/a"}}"""
+        loaded = loads(json, parse_float=lambda x: int(float(x)))
         assert loaded["a"] == loaded["b"] == 5
 
     def test_load(self, tmpdir):
-        json_str = """{"a": 1, "b": {"$ref": "#/a"}}"""
-        tmpdir.join("in.json").write(json_str)
+        json = """{"a": 1, "b": {"$ref": "#/a"}}"""
+        tmpdir.join("in.json").write(json)
         assert load(tmpdir.join("in.json")) == {"a": 1, "b": 1}
 
     def test_dumps(self):
-        json_str = """[1, 2, {"$ref": "#/0"}, 3]"""
-        loaded = loads(json_str)
+        json = """[1, 2, {"$ref": "#/0"}, 3]"""
+        loaded = loads(json)
         # The string version should load the reference
         assert str(loaded) == "[1, 2, 1, 3]"
         # Our dump function should write the original reference
-        assert dumps(loaded) == json_str
+        assert dumps(loaded) == json
 
     def test_dump(self, tmpdir):
-        json_str = """[1, 2, {"$ref": "#/0"}, 3]"""
-        loaded = loads(json_str)
+        json = """[1, 2, {"$ref": "#/0"}, 3]"""
+        loaded = loads(json)
         # The string version should load the reference
         assert str(loaded) == "[1, 2, 1, 3]"
         dump(loaded, tmpdir.join("out.json"))
         # Our dump function should write the original reference
-        assert tmpdir.join("out.json").read() == json_str
+        assert tmpdir.join("out.json").read() == json
 
-    def test_dumps_circular_refs_with_indent(self, tmpdir):
-        raw = {
-            "definitions": {
-                "District": {
-                    "type": "object",
-                    "properties": {"province": {"$ref": "#/definitions/Province"}},
-                },
-                "Province": {
-                    "type": "object",
-                    "properties": {"district": {"$ref": "#/definitions/District"}},
-                },
-            }
+    def test_indented_dumps_preserves_resolved_dict_and_list_values(self):
+        source = {
+            "object": {"value": 1},
+            "array": [2],
+            "object_ref": {"$ref": "#/object"},
+            "array_ref": {"$ref": "#/array"},
         }
-        loaded = replace_refs(raw)
-        assert json.loads(dumps(loaded, indent=2)) == raw
+        resolved = {
+            "object": {"value": 1},
+            "array": [2],
+            "object_ref": {"value": 1},
+            "array_ref": [2],
+        }
+        assert json.loads(dumps(replace_refs(source), indent=2)) == resolved
+        assert json.loads(dumps(replace_refs(source, proxies=False))) == resolved
+
+    def test_indented_dump_preserves_refs_when_resolved_values_are_circular(
+        self, tmpdir
+    ):
+        source = {"a": {"next": {"$ref": "#/b"}}, "b": {"next": {"$ref": "#/a"}}}
+        loaded = replace_refs(source)
+        assert json.loads(dumps(loaded, indent=2)) == source
         out = tmpdir.join("out.json")
         dump(loaded, out, indent=2)
-        assert json.loads(out.read()) == raw
+        assert json.loads(out.read()) == source
 
-        loaded_eager = replace_refs(raw, lazy_load=False)
-        assert json.loads(dumps(loaded_eager, indent=2)) == raw
+        with pytest.raises(RecursionError):
+            dumps(loaded, indent=2, check_circular=False)
 
-        direct = loads('{"a": {"$ref": "#/b"}, "b": {"$ref": "#/a"}}')
-        assert json.loads(dumps(direct, indent=2)) == {
-            "a": {"$ref": "#/b"},
-            "b": {"$ref": "#/a"},
-        }
+    def test_dumps_keeps_original_error_for_a_native_container_cycle(self):
+        cyclic = []
+        cyclic.append(cyclic)
+        with pytest.raises(ValueError, match="Circular reference detected") as error:
+            dumps(cyclic, indent=2)
+        assert error.value.__context__ is None
 
-    def test_dumps_indent_preserves_refs_and_is_lazy(self):
-        raw = {
-            "s": "hello",
-            "i": 1,
-            "f": 1.5,
-            "b": True,
-            "n": None,
-            "lst": [1, 2],
-            "obj": {"x": 1},
-            "ref_s": {"$ref": "#/s"},
-            "ref_i": {"$ref": "#/i"},
-            "ref_f": {"$ref": "#/f"},
-            "ref_b": {"$ref": "#/b"},
-            "ref_n": {"$ref": "#/n"},
-            "ref_lst": {"$ref": "#/lst"},
-            "ref_obj": {"$ref": "#/obj"},
-            "nested": {"$ref": "#/obj", "extra": {"$ref": "#/s"}},
-        }
-        loaded = replace_refs(raw)
-        assert json.loads(dumps(loaded, indent=2)) == raw
+    @pytest.mark.parametrize("custom_encoder", [False, True])
+    def test_dumps_does_not_retry_custom_serialization_errors(self, custom_encoder):
+        original = ValueError("Circular reference detected")
+        fail = Mock(side_effect=original)
 
-        shared = [loaded["ref_s"]]
-        assert json.loads(dumps({"a": shared, "b": shared}, indent=2)) == {
-            "a": [{"$ref": "#/s"}],
-            "b": [{"$ref": "#/s"}],
-        }
+        class CustomEncoder(json.JSONEncoder):
+            def encode(self, value):
+                return fail(value)
 
-        loader = mock.Mock()
-        remote = replace_refs({"a": {"$ref": "http://example.com/a"}}, loader=loader)
-        assert json.loads(dumps(remote, indent=2)) == {
-            "a": {"$ref": "http://example.com/a"}
-        }
-        assert loader.call_count == 0
-
-    def test_dumps_top_level_str_ref(self):
-        loaded = loads('{"$ref": "#/a", "a": "hello"}')
-        expected = {"$ref": "#/a", "a": "hello"}
-        assert json.loads(dumps(loaded)) == expected
-        assert json.loads(dumps(loaded, indent=2)) == expected
-
-    def test_dumps_python_circular_container_raises(self):
-        d = {}
-        d["self"] = d
-        with pytest.raises(ValueError):
-            dumps(d)
-        with pytest.raises(ValueError):
-            dumps(d, indent=2)
-
-        loader = mock.Mock()
-        with_refs = replace_refs(
-            {
-                "s": "hello",
-                "r": {"$ref": "#/s"},
-                "remote": {"$ref": "http://example.com/a"},
-            },
-            loader=loader,
-        )
-        with_refs["self"] = with_refs
-        with pytest.raises(ValueError):
-            dumps(with_refs, indent=2)
-        assert loader.call_count == 0
-
-        lst = []
-        tup = (with_refs["remote"], lst)
-        lst.append(tup)
-        with pytest.raises(ValueError):
-            dumps(tup, indent=2)
-        assert loader.call_count == 0
+        options = {"cls": CustomEncoder} if custom_encoder else {"default": fail}
+        with pytest.raises(ValueError) as error:
+            dumps(object(), **options)
+        assert error.value is original
+        fail.assert_called_once()

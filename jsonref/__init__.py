@@ -96,7 +96,7 @@ class JsonRef(LazyProxy):
             raise ValueError("Not a valid json reference object: %s" % refobj)
         self.__reference__ = refobj
         self.base_uri = base_uri
-        self.loader = loader or jsonloader
+        self.loader = jsonloader if loader is None else loader
         self.jsonschema = jsonschema
         self.load_on_repr = load_on_repr
         self.merge_props = merge_props
@@ -237,6 +237,12 @@ def jsonloader(uri, **kwargs):
     Provides a callable which takes a URI, and returns the loaded JSON referred
     to by that URI. Uses :mod:`requests` if available for HTTP URIs, and falls
     back to :mod:`urllib`.
+
+    .. warning::
+        This default loader accesses ``file://`` paths and fetches remote
+        ``http://`` and ``https://`` URIs. Do not use it with untrusted JSON
+        documents unless you restrict or replace it with a custom ``loader``
+        to prevent local file reads and server-side request forgery (SSRF).
     """
     scheme = urlparse.urlsplit(uri).scheme
 
@@ -302,7 +308,9 @@ def replace_refs(
         reference objects replaced by :class:`JsonRef` instances
     :param base_uri: URI to resolve relative references against
     :param loader: Callable that takes a URI and returns the parsed JSON
-        (defaults to global ``jsonloader``, a :class:`JsonLoader` instance)
+        (defaults to :func:`jsonloader`). Supply a custom ``loader`` when
+        processing untrusted documents because :func:`jsonloader` reads
+        ``file://`` URIs and fetches remote ``http://`` and ``https://`` URLs.
     :param jsonschema: Flag to turn on `JSON Schema mode
         <http://json-schema.org/latest/json-schema-core.html#anchor25>`_.
         'id' or '$id' keyword changes the `base_uri` for references contained
@@ -585,8 +593,24 @@ def dumps(obj, **kwargs):
     :param kwargs: Keyword arguments are the same as to :func:`json.dumps`
 
     """
-    kwargs["cls"] = _ref_encoder_factory(kwargs.get("cls", json.JSONEncoder))
-    return json.dumps(_restore_refs(obj), **kwargs)
+    cls = kwargs.get("cls", json.JSONEncoder)
+    kwargs["cls"] = _ref_encoder_factory(cls)
+    try:
+        return json.dumps(obj, **kwargs)
+    except ValueError as error:
+        if (
+            str(error) != "Circular reference detected"
+            or cls is not json.JSONEncoder
+            or kwargs.get("default") is not None
+            or not kwargs.get("check_circular", True)
+        ):
+            raise
+        # The indented encoder can follow references into a circular graph.
+        try:
+            return json.dumps(_restore_refs(obj), **kwargs)
+        except (TypeError, ValueError, RecursionError):
+            pass
+        raise
 
 
 def _ref_encoder_factory(cls):
