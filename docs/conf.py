@@ -1,15 +1,17 @@
-# -*- coding: utf-8 -*-
 #
 # This file is execfile()d with the current directory set to its containing dir.
 
 import os
 import sys
+from pathlib import Path
 from textwrap import dedent
+
+from jsonref import __version__ as release
 
 # If extensions (or modules to document with autodoc) are in another directory,
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
-ext_paths = [os.path.abspath(os.path.pardir), os.path.dirname(__file__)]
+ext_paths = [Path(os.path.pardir).resolve(), Path(__file__).parent]
 sys.path = ext_paths + sys.path
 
 # -- General configuration -----------------------------------------------------
@@ -43,7 +45,7 @@ master_doc = "index"
 
 # General information about the project.
 project = "jsonref"
-copyright = "2013, Chase Sterling"
+copyright = "2013, Chase Sterling"  # noqa:A001
 
 # The version info for the project you're documenting, acts as replacement for
 # |version| and |release|, also used in various other places throughout the
@@ -51,7 +53,6 @@ copyright = "2013, Chase Sterling"
 #
 # version: The short X.Y version
 # release: The full version, including alpha/beta/rc tags.
-from jsonref import __version__ as release
 
 version = release.partition("-")[0]
 
