@@ -344,6 +344,39 @@ def replace_refs(
     return result
 
 
+def restore_refs(obj):
+    """Copy a document, replacing its JsonRef proxies with their reference objects.
+
+    Use this with a document returned by :func:`replace_refs` with proxies enabled.
+    It copies the document's current contents and the stored reference objects
+    without loading referenced targets. Ordinary container cycles are preserved.
+
+    :param obj: A document that can contain :class:`JsonRef` proxies.
+    """
+    restored = {}
+
+    def visit(value):
+        if issubclass(type(value), JsonRef):
+            value = value.__reference__
+
+        oid = id(value)
+        if oid in restored:
+            return restored[oid]
+
+        if isinstance(value, Mapping):
+            result = restored[oid] = {}
+            result.update((key, visit(child)) for key, child in value.items())
+        elif isinstance(value, (list, tuple)):
+            result = restored[oid] = []
+            result.extend(visit(child) for child in value)
+        else:
+            return value
+
+        return result
+
+    return visit(obj)
+
+
 def _replace_refs(
     obj,
     *,
