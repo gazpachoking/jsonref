@@ -106,7 +106,7 @@ class ProxyMetaClass(type):
 
     @staticmethod
     def _no_proxy(method):
-        """Returns a wrapped version of `method`, such that proxying is turned off
+        """Return a wrapped version of `method`, such that proxying is turned off
         during the method call.
 
         """
@@ -142,14 +142,14 @@ class Proxy(_ProxyBase):
         self.__subject__ = subject
 
     @staticmethod
-    def _should_proxy(self, attr):
-        """Determines whether `attr` should be looked up on the proxied object, or
+    def _should_proxy(proxy, attr):
+        """Determine whether `attr` should be looked up on the proxied object, or
         the proxy itself.
 
         """
-        if attr in type(self).__notproxied__:
+        if attr in type(proxy).__notproxied__:
             return False
-        return _oga(self, "__notproxied__") is not True
+        return _oga(proxy, "__notproxied__") is not True
 
     def __getattribute__(self, attr):
         if Proxy._should_proxy(self, attr):
@@ -235,6 +235,6 @@ class LazyProxy(CallbackProxy):
 
 
 def notproxied(func):
-    """Decorator to add methods to the __notproxied__ list."""
+    """Decorator to add methods to the __notproxied__ list."""  # noqa: D401
     func.__notproxied__ = True
     return func

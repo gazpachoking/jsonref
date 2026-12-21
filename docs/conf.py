@@ -45,7 +45,7 @@ master_doc = "index"
 
 # General information about the project.
 project = "jsonref"
-copyright = "2013, Chase Sterling"
+copyright = "2013, Chase Sterling"  # noqa:A001
 
 # The version info for the project you're documenting, acts as replacement for
 # |version| and |release|, also used in various other places throughout the

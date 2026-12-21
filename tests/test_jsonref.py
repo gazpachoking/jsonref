@@ -26,7 +26,7 @@ def parametrized_replace_refs(request):
 
 class TestJsonRef:
     def test_non_ref_object_throws_error(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(TypeError, match="Not a valid json reference object"):
             JsonRef({"ref": "aoeu"})
 
     def test_non_string_is_not_ref(self, parametrized_replace_refs):
@@ -105,7 +105,7 @@ class TestJsonRef:
         }
 
     def test_refs_inside_extra_props(self, parametrized_replace_refs):
-        """This seems really dubious per the spec... but OpenAPI 3.1 spec does it."""
+        """This seems really dubious per the spec... but OpenAPI 3.1 spec does it."""  # noqa: D404
         docs = {
             "a.json": {
                 "file": "a",

@@ -14,7 +14,7 @@ class TestJsonRefErrors:
         assert e.uri == "#/x"
         assert e.base_uri == ""
         assert e.path == (0,)
-        assert type(e.cause) == TypeError
+        assert type(e.cause) is TypeError
 
     def test_nested_refs(self):
         json = {

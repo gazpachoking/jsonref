@@ -40,7 +40,7 @@ class TestProxies:
         request.cls.proxify = proxify
 
     def check_func(self, func, value, other=_unset):
-        """Checks func works the same with `value` as when `value` is proxied."""
+        """Check func works the same with `value` as when `value` is proxied."""
         p = self.proxify(value)
         args = []
         if other is not _unset:
@@ -164,8 +164,8 @@ class TestProxies:
             f += 2.25
 
     def test_lists(self):
-        for l in [1, 2], [3, 42, 59], [99, 23, 55], ["a", "b", 1.4, 17.3, -3, 42]:
-            self.check_list(l)
+        for lst in [1, 2], [3, 42, 59], [99, 23, 55], ["a", "b", 1.4, 17.3, -3, 42]:
+            self.check_list(lst)
 
     def test_dicts(self):
         for d in ({"a": 3, 4: 2, 1.5: "b"}, {}, {"": ""}):

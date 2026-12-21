@@ -28,5 +28,37 @@ include = ["jsonref"]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[tool.isort]
-profile = "black"
+[tool.ruff]
+preview = true
+format.docstring-code-format = true  # Remove when this becomes default
+lint.select = [ "ALL" ]
+lint.ignore = [
+  "ANN",
+  "ARG",
+  "COM",  # Ruff recommends against using this rule alongside the Ruff formatter.
+  "commented-out-code",
+  "EM",
+  "FBT",
+  "implicit-namespace-package",
+  "incorrect-blank-line-before-class",  # Conflicting with "blank-line-before-class"
+  "incorrect-blank-line-after-docstring-summary",
+  "magic-value-comparison",
+  "missing-copyright-notice",  # This project intentionally omits per-file copyright notices.
+  "missing-terminal-punctuation",  # Already included in "missing-trailing-period"
+  "multi-line-summary-second-line",  # Conflicting with "multi-line-summary-first-line"
+  "Q",  # Ruff recommends against using this rule alongside the formatter.
+  "raise-vanilla-args",
+  "redefined-loop-name",
+  "too-many-arguments",
+  "too-many-positional-arguments",
+  "undocumented-magic-method",
+  "undocumented-public-class",
+  "undocumented-public-init",
+  "undocumented-public-method",
+  "undocumented-public-module",
+  "undocumented-public-package"
+]
+lint.explicit-preview-rules = true
+lint.per-file-ignores."tests/*" = [ "T20", "useless-expression", "catch-exception-or-base-exception","undocumented-public-function","assert" ]
+lint.flake8-type-checking.quote-annotations = true  # Remove when Python 3.13 support is dropped
+lint.future-annotations = true  # Remove when Python 3.13 support is dropped

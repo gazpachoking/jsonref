@@ -50,11 +50,11 @@ class JsonRef(LazyProxy):
     def replace_refs(
         cls, obj, base_uri="", loader=None, jsonschema=False, load_on_repr=True
     ):
-        """.. deprecated:: 0.4
-            Use :func:`replace_refs` instead.
-
-        Returns a deep copy of `obj` with all contained JSON reference objects
+        """Return a deep copy of `obj` with all contained JSON reference objects
         replaced with :class:`JsonRef` instances.
+
+        .. deprecated:: 0.4
+            Use :func:`replace_refs` instead.
 
         :param obj: If this is a JSON reference object, a :class:`JsonRef`
             instance will be created. If `obj` is not a JSON reference object,
@@ -92,7 +92,7 @@ class JsonRef(LazyProxy):
         _store=None,
     ):
         if not isinstance(refobj.get("$ref"), str):
-            raise ValueError(f"Not a valid json reference object: {refobj}")
+            raise TypeError(f"Not a valid json reference object: {refobj}")
         self.__reference__ = refobj
         self.base_uri = base_uri
         self.loader = jsonloader if loader is None else loader
@@ -167,7 +167,8 @@ class JsonRef(LazyProxy):
                 # Try to turn an array index to an int
                 with contextlib.suppress(ValueError):
                     part = int(part)
-            # If a reference points inside itself, it must mean inside reference object, not the referent data
+            # If a reference points inside itself, it must mean inside reference
+            # object, not the referent data
             if document is self:
                 document = self.__reference__
             try:
@@ -225,8 +226,10 @@ class URIDict(MutableMapping):
 
 
 def jsonloader(uri, **kwargs):
-    """Provides a callable which takes a URI, and returns the loaded JSON referred
-    to by that URI. Uses :mod:`requests` if available for HTTP URIs, and falls
+    """Provide a callable which takes a URI, and return the loaded JSON referred
+    to by that URI.
+
+    Uses :mod:`requests` if available for HTTP URIs, and falls
     back to :mod:`urllib`.
 
     .. warning::
@@ -252,7 +255,7 @@ def jsonloader(uri, **kwargs):
             result = resp.json()
     else:
         # Otherwise, pass off to urllib and assume utf-8
-        with urlopen(uri) as content:
+        with urlopen(uri) as content:  # noqa: S310
             result = json.loads(content.read().decode("utf-8"), **kwargs)
 
     return result
@@ -291,7 +294,7 @@ def replace_refs(
     proxies=True,
     lazy_load=True,
 ):
-    """Returns a deep copy of `obj` with all contained JSON reference objects
+    """Return a deep copy of `obj` with all contained JSON reference objects
     replaced with :class:`JsonRef` instances.
 
     :param obj: If this is a JSON reference object, a :class:`JsonRef`
