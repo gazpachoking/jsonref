@@ -5,26 +5,60 @@ authors = [{ name = "Chase Sterling", email = "chase.sterling@gmail.com" }]
 license = { text = "MIT" }
 readme = "README.md"
 dynamic = ["version"]
-requires-python = ">=3.7"
+requires-python = ">=3.11"
 dependencies = []
 
 [project.urls]
 repository = "https://github.com/gazpachoking/jsonref"
 documentation = "https://jsonref.readthedocs.io/en/latest/"
 
-[project.optional-dependencies]
-dev = ["pytest>=7.1.3", "flake8>=5.0.4", "black>=23.3.0"]
+[dependency-groups]
+dev = ["pytest>=7.1.3", "ruff>=0.17.8"]
 
-[tool.pdm]
-version = { source = "file", path = "jsonref/__init__.py" }
+[tool.hatch.version]
+path = "jsonref/__init__.py"
 
-[tool.pdm.build]
-includes = ["jsonref"]
-excludes = ["tests", "docs"]
+[tool.hatch.build.targets.wheel]
+packages = ["jsonref"]
+
+[tool.hatch.build.targets.sdist]
+include = ["jsonref"]
 
 [build-system]
-requires = ["pdm-backend"]
-build-backend = "pdm.backend"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-[tool.isort]
-profile = "black"
+[tool.ruff]
+preview = true
+format.docstring-code-format = true  # Remove when this becomes default
+lint.select = [ "ALL" ]
+lint.ignore = [
+  "ANN",
+  "ARG",
+  "COM",  # Ruff recommends against using this rule alongside the Ruff formatter.
+  "commented-out-code",
+  "EM",
+  "FBT",
+  "implicit-namespace-package",
+  "incorrect-blank-line-before-class",  # Conflicting with "blank-line-before-class"
+  "incorrect-blank-line-after-docstring-summary",
+  "magic-value-comparison",
+  "missing-copyright-notice",  # This project intentionally omits per-file copyright notices.
+  "missing-terminal-punctuation",  # Already included in "missing-trailing-period"
+  "multi-line-summary-second-line",  # Conflicting with "multi-line-summary-first-line"
+  "Q",  # Ruff recommends against using this rule alongside the formatter.
+  "raise-vanilla-args",
+  "redefined-loop-name",
+  "too-many-arguments",
+  "too-many-positional-arguments",
+  "undocumented-magic-method",
+  "undocumented-public-class",
+  "undocumented-public-init",
+  "undocumented-public-method",
+  "undocumented-public-module",
+  "undocumented-public-package"
+]
+lint.explicit-preview-rules = true
+lint.per-file-ignores."tests/*" = [ "T20", "useless-expression", "catch-exception-or-base-exception","undocumented-public-function","assert" ]
+lint.flake8-type-checking.quote-annotations = true  # Remove when Python 3.13 support is dropped
+lint.future-annotations = true  # Remove when Python 3.13 support is dropped

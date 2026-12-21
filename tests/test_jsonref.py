@@ -1,6 +1,7 @@
 import functools
 import itertools
 from unittest import mock
+
 import pytest
 
 from jsonref import (
@@ -23,9 +24,9 @@ def parametrized_replace_refs(request):
     return functools.partial(replace_refs, **request.param)
 
 
-class TestJsonRef(object):
+class TestJsonRef:
     def test_non_ref_object_throws_error(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(TypeError, match="Not a valid json reference object"):
             JsonRef({"ref": "aoeu"})
 
     def test_non_string_is_not_ref(self, parametrized_replace_refs):
@@ -104,7 +105,7 @@ class TestJsonRef(object):
         }
 
     def test_refs_inside_extra_props(self, parametrized_replace_refs):
-        """This seems really dubious per the spec... but OpenAPI 3.1 spec does it."""
+        """This seems really dubious per the spec... but OpenAPI 3.1 spec does it."""  # noqa: D404
         docs = {
             "a.json": {
                 "file": "a",
@@ -224,7 +225,10 @@ class TestJsonRef(object):
     def test_recursive_data_structures_remote(self):
         json1 = {"a": {"$ref": "/json2"}}
         json2 = {"b": {"$ref": "/json1"}}
-        loader = lambda uri: {"/json1": json1, "/json2": json2}[uri]
+
+        def loader(uri):
+            return {"/json1": json1, "/json2": json2}[uri]
+
         result = replace_refs(
             json1, base_uri="/json1", loader=loader, load_on_repr=False
         )

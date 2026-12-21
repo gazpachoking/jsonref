@@ -1,6 +1,5 @@
-"""
-Based on the implementation here by Phillip J. Eby:
-https://pypi.python.org/pypi/ProxyTypes
+"""Based on the implementation here by Phillip J. Eby:
+https://pypi.python.org/pypi/ProxyTypes.
 """
 
 import operator
@@ -75,7 +74,7 @@ _osa = object.__setattr__
 
 class ProxyMetaClass(type):
     def __new__(mcs, name, bases, dct):
-        newcls = super(ProxyMetaClass, mcs).__new__(mcs, name, bases, dct)
+        newcls = super().__new__(mcs, name, bases, dct)
         newcls.__notproxied__ = set(dct.pop("__notproxied__", ()))
         # Add all the non-proxied attributes from base classes
         for base in bases:
@@ -103,12 +102,11 @@ class ProxyMetaClass(type):
             fset = cls._no_proxy(value.fset) if value.fset else value.fset
             fdel = cls._no_proxy(value.fdel) if value.fdel else value.fdel
             value = property(cls._no_proxy(value.fget), fset, fdel)
-        super(ProxyMetaClass, cls).__setattr__(attr, value)
+        super().__setattr__(attr, value)
 
     @staticmethod
     def _no_proxy(method):
-        """
-        Returns a wrapped version of `method`, such that proxying is turned off
+        """Return a wrapped version of `method`, such that proxying is turned off
         during the method call.
 
         """
@@ -131,8 +129,7 @@ _ProxyBase = ProxyMetaClass("_ProxyBase", (), {})
 
 
 class Proxy(_ProxyBase):
-    """
-    Proxy for any python object. Base class for other proxies.
+    """Proxy for any python object. Base class for other proxies.
 
     :attr:`__subject__` is the only non-proxied attribute, and contains the
         proxied object
@@ -145,17 +142,14 @@ class Proxy(_ProxyBase):
         self.__subject__ = subject
 
     @staticmethod
-    def _should_proxy(self, attr):
-        """
-        Determines whether `attr` should be looked up on the proxied object, or
+    def _should_proxy(proxy, attr):
+        """Determine whether `attr` should be looked up on the proxied object, or
         the proxy itself.
 
         """
-        if attr in type(self).__notproxied__:
+        if attr in type(proxy).__notproxied__:
             return False
-        if _oga(self, "__notproxied__") is True:
-            return False
-        return True
+        return _oga(proxy, "__notproxied__") is not True
 
     def __getattribute__(self, attr):
         if Proxy._should_proxy(self, attr):
@@ -177,9 +171,8 @@ class Proxy(_ProxyBase):
 
     @classmethod
     def add_proxy_meth(cls, name, func, arg_pos=0):
-        """
-        Add a method `name` to the class, which returns the value of `func`,
-        called with the proxied value inserted at `arg_pos`
+        """Add a method `name` to the class, which returns the value of `func`,
+        called with the proxied value inserted at `arg_pos`.
 
         """
 
@@ -187,22 +180,21 @@ class Proxy(_ProxyBase):
         def proxied(self, *args, **kwargs):
             args = list(args)
             args.insert(arg_pos, self.__subject__)
-            result = func(*args, **kwargs)
-            return result
+            return func(*args, **kwargs)
 
         setattr(cls, name, proxied)
 
 
 for func in MAGIC_FUNCS:
-    Proxy.add_proxy_meth("__%s__" % func.__name__, func)
+    Proxy.add_proxy_meth(f"__{func.__name__}__", func)
 
 for op in OPERATORS + REFLECTED_OPERATORS:
-    magic_meth = "__%s__" % op
+    magic_meth = f"__{op}__"
     Proxy.add_proxy_meth(magic_meth, getattr(operator, magic_meth))
 
 # Reflected operators
 for op in REFLECTED_OPERATORS:
-    Proxy.add_proxy_meth("__r%s__" % op, getattr(operator, "__%s__" % op), arg_pos=1)
+    Proxy.add_proxy_meth(f"__r{op}__", getattr(operator, f"__{op}__"), arg_pos=1)
 
 # One offs
 # Only non-operator that needs a reflected version
@@ -214,10 +206,7 @@ Proxy.__nonzero__ = Proxy.__bool__
 
 
 class CallbackProxy(Proxy):
-    """
-    Proxy for a callback result. Callback is called on each use.
-
-    """
+    """Proxy for a callback result. Callback is called on each use."""
 
     def __init__(self, callback):
         self.callback = callback
@@ -228,10 +217,7 @@ class CallbackProxy(Proxy):
 
 
 class LazyProxy(CallbackProxy):
-    """
-    Proxy for a callback result, that is cached on first use.
-
-    """
+    """Proxy for a callback result, that is cached on first use."""
 
     @property
     def __subject__(self):
@@ -240,7 +226,7 @@ class LazyProxy(CallbackProxy):
         except AttributeError:
             pass
 
-        self.cache = super(LazyProxy, self).__subject__
+        self.cache = super().__subject__
         return self.cache
 
     @__subject__.setter
@@ -249,9 +235,6 @@ class LazyProxy(CallbackProxy):
 
 
 def notproxied(func):
-    """
-    Decorator to add methods to the __notproxied__ list
-
-    """
+    """Decorator to add methods to the __notproxied__ list."""  # noqa: D401
     func.__notproxied__ = True
     return func

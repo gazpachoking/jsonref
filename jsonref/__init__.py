@@ -1,3 +1,4 @@
+import contextlib
 import functools
 import json
 import warnings
@@ -31,15 +32,14 @@ class JsonRefError(Exception):
         self.cause = self.__cause__ = cause
 
     def __repr__(self):
-        return "<%s: %r>" % (self.__class__.__name__, self.message)
+        return f"<{self.__class__.__name__}: {self.message!r}>"
 
     def __str__(self):
         return str(self.message)
 
 
 class JsonRef(LazyProxy):
-    """
-    A lazy loading proxy to the dereferenced data pointed to by a JSON
+    """A lazy loading proxy to the dereferenced data pointed to by a JSON
     Reference object.
 
     """
@@ -50,12 +50,11 @@ class JsonRef(LazyProxy):
     def replace_refs(
         cls, obj, base_uri="", loader=None, jsonschema=False, load_on_repr=True
     ):
-        """
+        """Return a deep copy of `obj` with all contained JSON reference objects
+        replaced with :class:`JsonRef` instances.
+
         .. deprecated:: 0.4
             Use :func:`replace_refs` instead.
-
-        Returns a deep copy of `obj` with all contained JSON reference objects
-        replaced with :class:`JsonRef` instances.
 
         :param obj: If this is a JSON reference object, a :class:`JsonRef`
             instance will be created. If `obj` is not a JSON reference object,
@@ -93,7 +92,7 @@ class JsonRef(LazyProxy):
         _store=None,
     ):
         if not isinstance(refobj.get("$ref"), str):
-            raise ValueError("Not a valid json reference object: %s" % refobj)
+            raise TypeError(f"Not a valid json reference object: {refobj}")
         self.__reference__ = refobj
         self.base_uri = base_uri
         self.loader = jsonloader if loader is None else loader
@@ -107,15 +106,15 @@ class JsonRef(LazyProxy):
 
     @property
     def _ref_kwargs(self):
-        return dict(
-            base_uri=self.base_uri,
-            loader=self.loader,
-            jsonschema=self.jsonschema,
-            load_on_repr=self.load_on_repr,
-            merge_props=self.merge_props,
-            path=self.path,
-            store=self.store,
-        )
+        return {
+            "base_uri": self.base_uri,
+            "loader": self.loader,
+            "jsonschema": self.jsonschema,
+            "load_on_repr": self.load_on_repr,
+            "merge_props": self.merge_props,
+            "path": self.path,
+            "store": self.store,
+        }
 
     @property
     def full_uri(self):
@@ -130,9 +129,7 @@ class JsonRef(LazyProxy):
             try:
                 base_doc = self.loader(uri)
             except Exception as e:
-                raise self._error(
-                    "%s: %s" % (e.__class__.__name__, str(e)), cause=e
-                ) from e
+                raise self._error(f"{e.__class__.__name__}: {e!s}", cause=e) from e
             base_doc = _replace_refs(
                 base_doc, **{**self._ref_kwargs, "base_uri": uri, "recursing": False}
             )
@@ -155,8 +152,7 @@ class JsonRef(LazyProxy):
         return result
 
     def resolve_pointer(self, document, pointer):
-        """
-        Resolve a json pointer ``pointer`` within the referenced ``document``.
+        """Resolve a json pointer ``pointer`` within the referenced ``document``.
 
         :argument document: the referent document
         :argument str pointer: a json pointer URI fragment to resolve within it
@@ -169,23 +165,22 @@ class JsonRef(LazyProxy):
 
             if isinstance(document, Sequence):
                 # Try to turn an array index to an int
-                try:
+                with contextlib.suppress(ValueError):
                     part = int(part)
-                except ValueError:
-                    pass
-            # If a reference points inside itself, it must mean inside reference object, not the referent data
+            # If a reference points inside itself, it must mean inside reference
+            # object, not the referent data
             if document is self:
                 document = self.__reference__
             try:
                 document = document[part]
             except (TypeError, LookupError) as e:
                 raise self._error(
-                    "Unresolvable JSON pointer: %r" % pointer, cause=e
+                    f"Unresolvable JSON pointer: {pointer!r}", cause=e
                 ) from e
         return document
 
     def _error(self, message, cause=None):
-        message = "Error while resolving `{}`: {}".format(self.full_uri, message)
+        message = f"Error while resolving `{self.full_uri}`: {message}"
         return JsonRefError(
             message,
             self.__reference__,
@@ -198,19 +193,17 @@ class JsonRef(LazyProxy):
     def __repr__(self):
         if hasattr(self, "cache") or self.load_on_repr:
             return repr(self.__subject__)
-        return "JsonRef(%r)" % self.__reference__
+        return f"JsonRef({self.__reference__!r})"
 
 
 class URIDict(MutableMapping):
-    """
-    Dictionary which uses normalized URIs as keys.
-    """
+    """Dictionary which uses normalized URIs as keys."""
 
     def normalize(self, uri):
         return urlparse.urlsplit(uri).geturl()
 
     def __init__(self, *args, **kwargs):
-        self.store = dict()
+        self.store = {}
         self.store.update(*args, **kwargs)
 
     def __getitem__(self, uri):
@@ -233,9 +226,10 @@ class URIDict(MutableMapping):
 
 
 def jsonloader(uri, **kwargs):
-    """
-    Provides a callable which takes a URI, and returns the loaded JSON referred
-    to by that URI. Uses :mod:`requests` if available for HTTP URIs, and falls
+    """Provide a callable which takes a URI, and return the loaded JSON referred
+    to by that URI.
+
+    Uses :mod:`requests` if available for HTTP URIs, and falls
     back to :mod:`urllib`.
 
     .. warning::
@@ -255,11 +249,13 @@ def jsonloader(uri, **kwargs):
         try:
             result = resp.json(**kwargs)
         except TypeError:
-            warnings.warn("requests >=1.2 required for custom kwargs to json.loads")
+            warnings.warn(
+                "requests >=1.2 required for custom kwargs to json.loads", stacklevel=2
+            )
             result = resp.json()
     else:
         # Otherwise, pass off to urllib and assume utf-8
-        with urlopen(uri) as content:
+        with urlopen(uri) as content:  # noqa: S310
             result = json.loads(content.read().decode("utf-8"), **kwargs)
 
     return result
@@ -298,8 +294,7 @@ def replace_refs(
     proxies=True,
     lazy_load=True,
 ):
-    """
-    Returns a deep copy of `obj` with all contained JSON reference objects
+    """Return a deep copy of `obj` with all contained JSON reference objects
     replaced with :class:`JsonRef` instances.
 
     :param obj: If this is a JSON reference object, a :class:`JsonRef`
@@ -383,7 +378,7 @@ def _replace_refs(
                 load_on_repr=load_on_repr,
                 merge_props=merge_props,
                 store=store,
-                path=path + (k,),
+                path=(*path, k),
                 recursing=True,
             )
             for k, v in obj.items()
@@ -398,7 +393,7 @@ def _replace_refs(
                 load_on_repr=load_on_repr,
                 merge_props=merge_props,
                 store=store,
-                path=path + (i,),
+                path=(*path, i),
                 recursing=True,
             )
             for i, v in enumerate(obj)
@@ -435,8 +430,7 @@ def load(
     lazy_load=True,
     **kwargs,
 ):
-    """
-    Drop in replacement for :func:`json.load`, where JSON references are
+    """Drop in replacement for :func:`json.load`, where JSON references are
     proxied to their referent data.
 
     :param fp: File-like object containing JSON document
@@ -445,7 +439,6 @@ def load(
         :func:`json.load`
 
     """
-
     if loader is None:
         loader = functools.partial(jsonloader, **kwargs)
 
@@ -472,8 +465,7 @@ def loads(
     lazy_load=True,
     **kwargs,
 ):
-    """
-    Drop in replacement for :func:`json.loads`, where JSON references are
+    """Drop in replacement for :func:`json.loads`, where JSON references are
     proxied to their referent data.
 
     :param s: String containing JSON document
@@ -482,7 +474,6 @@ def loads(
         :func:`json.loads`
 
     """
-
     if loader is None:
         loader = functools.partial(jsonloader, **kwargs)
 
@@ -508,8 +499,7 @@ def load_uri(
     proxies=True,
     lazy_load=True,
 ):
-    """
-    Load JSON data from ``uri`` with JSON references proxied to their referent
+    """Load JSON data from ``uri`` with JSON references proxied to their referent
     data.
 
     :param uri: URI to fetch the JSON from
@@ -517,7 +507,6 @@ def load_uri(
         :func:`replace_refs`
 
     """
-
     if loader is None:
         loader = jsonloader
     if base_uri is None:
@@ -536,8 +525,7 @@ def load_uri(
 
 
 def dump(obj, fp, **kwargs):
-    """
-    Serialize `obj`, which may contain :class:`JsonRef` objects, as a JSON
+    """Serialize `obj`, which may contain :class:`JsonRef` objects, as a JSON
     formatted stream to file-like `fp`. `JsonRef` objects will be dumped as the
     original reference object they were created from.
 
@@ -552,8 +540,7 @@ def dump(obj, fp, **kwargs):
 
 
 def dumps(obj, **kwargs):
-    """
-    Serialize `obj`, which may contain :class:`JsonRef` objects, to a JSON
+    """Serialize `obj`, which may contain :class:`JsonRef` objects, to a JSON
     formatted string. `JsonRef` objects will be dumped as the original
     reference object they were created from.
 
@@ -576,12 +563,12 @@ def _ref_encoder_factory(cls):
         def _iterencode(self, o, *args, **kwargs):
             if hasattr(o, "__reference__"):
                 o = o.__reference__
-            return super(JSONRefEncoder, self)._iterencode(o, *args, **kwargs)
+            return super()._iterencode(o, *args, **kwargs)
 
         # Pypy doesn't work with either of the other methods
         def _encode(self, o, *args, **kwargs):
             if hasattr(o, "__reference__"):
                 o = o.__reference__
-            return super(JSONRefEncoder, self)._encode(o, *args, **kwargs)
+            return super()._encode(o, *args, **kwargs)
 
     return JSONRefEncoder
