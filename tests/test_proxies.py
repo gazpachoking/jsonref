@@ -23,7 +23,7 @@ def parametrized_replace_refs(request):
 _unset = object()
 
 
-class TestProxies(object):
+class TestProxies:
     @pytest.fixture(
         scope="class", autouse=True, params=["Proxy", "CallbackProxy", "LazyProxy"]
     )
@@ -40,11 +40,7 @@ class TestProxies(object):
         request.cls.proxify = proxify
 
     def check_func(self, func, value, other=_unset):
-        """
-        Checks func works the same with `value` as when `value` is proxied.
-
-        """
-
+        """Checks func works the same with `value` as when `value` is proxied."""
         p = self.proxify(value)
         args = []
         if other is not _unset:
@@ -205,7 +201,7 @@ class TestProxies(object):
         assert b == [0, 1]
 
     def test_attributes(self):
-        class C(object):
+        class C:
             def __init__(self):
                 self.attribute = "value"
 

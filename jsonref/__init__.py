@@ -38,8 +38,7 @@ class JsonRefError(Exception):
 
 
 class JsonRef(LazyProxy):
-    """
-    A lazy loading proxy to the dereferenced data pointed to by a JSON
+    """A lazy loading proxy to the dereferenced data pointed to by a JSON
     Reference object.
 
     """
@@ -50,8 +49,7 @@ class JsonRef(LazyProxy):
     def replace_refs(
         cls, obj, base_uri="", loader=None, jsonschema=False, load_on_repr=True
     ):
-        """
-        .. deprecated:: 0.4
+        """.. deprecated:: 0.4
             Use :func:`replace_refs` instead.
 
         Returns a deep copy of `obj` with all contained JSON reference objects
@@ -155,8 +153,7 @@ class JsonRef(LazyProxy):
         return result
 
     def resolve_pointer(self, document, pointer):
-        """
-        Resolve a json pointer ``pointer`` within the referenced ``document``.
+        """Resolve a json pointer ``pointer`` within the referenced ``document``.
 
         :argument document: the referent document
         :argument str pointer: a json pointer URI fragment to resolve within it
@@ -185,7 +182,7 @@ class JsonRef(LazyProxy):
         return document
 
     def _error(self, message, cause=None):
-        message = "Error while resolving `{}`: {}".format(self.full_uri, message)
+        message = f"Error while resolving `{self.full_uri}`: {message}"
         return JsonRefError(
             message,
             self.__reference__,
@@ -202,9 +199,7 @@ class JsonRef(LazyProxy):
 
 
 class URIDict(MutableMapping):
-    """
-    Dictionary which uses normalized URIs as keys.
-    """
+    """Dictionary which uses normalized URIs as keys."""
 
     def normalize(self, uri):
         return urlparse.urlsplit(uri).geturl()
@@ -233,8 +228,7 @@ class URIDict(MutableMapping):
 
 
 def jsonloader(uri, **kwargs):
-    """
-    Provides a callable which takes a URI, and returns the loaded JSON referred
+    """Provides a callable which takes a URI, and returns the loaded JSON referred
     to by that URI. Uses :mod:`requests` if available for HTTP URIs, and falls
     back to :mod:`urllib`.
 
@@ -298,8 +292,7 @@ def replace_refs(
     proxies=True,
     lazy_load=True,
 ):
-    """
-    Returns a deep copy of `obj` with all contained JSON reference objects
+    """Returns a deep copy of `obj` with all contained JSON reference objects
     replaced with :class:`JsonRef` instances.
 
     :param obj: If this is a JSON reference object, a :class:`JsonRef`
@@ -435,8 +428,7 @@ def load(
     lazy_load=True,
     **kwargs,
 ):
-    """
-    Drop in replacement for :func:`json.load`, where JSON references are
+    """Drop in replacement for :func:`json.load`, where JSON references are
     proxied to their referent data.
 
     :param fp: File-like object containing JSON document
@@ -445,7 +437,6 @@ def load(
         :func:`json.load`
 
     """
-
     if loader is None:
         loader = functools.partial(jsonloader, **kwargs)
 
@@ -472,8 +463,7 @@ def loads(
     lazy_load=True,
     **kwargs,
 ):
-    """
-    Drop in replacement for :func:`json.loads`, where JSON references are
+    """Drop in replacement for :func:`json.loads`, where JSON references are
     proxied to their referent data.
 
     :param s: String containing JSON document
@@ -482,7 +472,6 @@ def loads(
         :func:`json.loads`
 
     """
-
     if loader is None:
         loader = functools.partial(jsonloader, **kwargs)
 
@@ -508,8 +497,7 @@ def load_uri(
     proxies=True,
     lazy_load=True,
 ):
-    """
-    Load JSON data from ``uri`` with JSON references proxied to their referent
+    """Load JSON data from ``uri`` with JSON references proxied to their referent
     data.
 
     :param uri: URI to fetch the JSON from
@@ -517,7 +505,6 @@ def load_uri(
         :func:`replace_refs`
 
     """
-
     if loader is None:
         loader = jsonloader
     if base_uri is None:
@@ -536,8 +523,7 @@ def load_uri(
 
 
 def dump(obj, fp, **kwargs):
-    """
-    Serialize `obj`, which may contain :class:`JsonRef` objects, as a JSON
+    """Serialize `obj`, which may contain :class:`JsonRef` objects, as a JSON
     formatted stream to file-like `fp`. `JsonRef` objects will be dumped as the
     original reference object they were created from.
 
@@ -552,8 +538,7 @@ def dump(obj, fp, **kwargs):
 
 
 def dumps(obj, **kwargs):
-    """
-    Serialize `obj`, which may contain :class:`JsonRef` objects, to a JSON
+    """Serialize `obj`, which may contain :class:`JsonRef` objects, to a JSON
     formatted string. `JsonRef` objects will be dumped as the original
     reference object they were created from.
 
@@ -576,12 +561,12 @@ def _ref_encoder_factory(cls):
         def _iterencode(self, o, *args, **kwargs):
             if hasattr(o, "__reference__"):
                 o = o.__reference__
-            return super(JSONRefEncoder, self)._iterencode(o, *args, **kwargs)
+            return super()._iterencode(o, *args, **kwargs)
 
         # Pypy doesn't work with either of the other methods
         def _encode(self, o, *args, **kwargs):
             if hasattr(o, "__reference__"):
                 o = o.__reference__
-            return super(JSONRefEncoder, self)._encode(o, *args, **kwargs)
+            return super()._encode(o, *args, **kwargs)
 
     return JSONRefEncoder

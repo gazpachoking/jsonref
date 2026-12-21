@@ -1,7 +1,7 @@
-from jsonref import load, loads, dump, dumps
+from jsonref import dump, dumps, load, loads
 
 
-class TestApi(object):
+class TestApi:
     def test_loads(self):
         json = """{"a": 1, "b": {"$ref": "#/a"}}"""
         assert loads(json) == {"a": 1, "b": 1}

@@ -1,6 +1,7 @@
 import functools
 import itertools
 from unittest import mock
+
 import pytest
 
 from jsonref import (
@@ -23,7 +24,7 @@ def parametrized_replace_refs(request):
     return functools.partial(replace_refs, **request.param)
 
 
-class TestJsonRef(object):
+class TestJsonRef:
     def test_non_ref_object_throws_error(self):
         with pytest.raises(ValueError):
             JsonRef({"ref": "aoeu"})

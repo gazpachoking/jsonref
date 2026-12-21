@@ -1,8 +1,9 @@
 import pytest
-from jsonref import replace_refs, JsonRefError
+
+from jsonref import JsonRefError, replace_refs
 
 
-class TestJsonRefErrors(object):
+class TestJsonRefErrors:
     def test_basic_error_properties(self):
         json = [{"$ref": "#/x"}]
         result = replace_refs(json)
