@@ -1,5 +1,5 @@
 """Based on the implementation here by Phillip J. Eby:
-https://pypi.python.org/pypi/ProxyTypes
+https://pypi.python.org/pypi/ProxyTypes.
 """
 
 import operator
@@ -149,9 +149,7 @@ class Proxy(_ProxyBase):
         """
         if attr in type(self).__notproxied__:
             return False
-        if _oga(self, "__notproxied__") is True:
-            return False
-        return True
+        return _oga(self, "__notproxied__") is not True
 
     def __getattribute__(self, attr):
         if Proxy._should_proxy(self, attr):
@@ -174,7 +172,7 @@ class Proxy(_ProxyBase):
     @classmethod
     def add_proxy_meth(cls, name, func, arg_pos=0):
         """Add a method `name` to the class, which returns the value of `func`,
-        called with the proxied value inserted at `arg_pos`
+        called with the proxied value inserted at `arg_pos`.
 
         """
 
@@ -182,22 +180,21 @@ class Proxy(_ProxyBase):
         def proxied(self, *args, **kwargs):
             args = list(args)
             args.insert(arg_pos, self.__subject__)
-            result = func(*args, **kwargs)
-            return result
+            return func(*args, **kwargs)
 
         setattr(cls, name, proxied)
 
 
 for func in MAGIC_FUNCS:
-    Proxy.add_proxy_meth("__%s__" % func.__name__, func)
+    Proxy.add_proxy_meth(f"__{func.__name__}__", func)
 
 for op in OPERATORS + REFLECTED_OPERATORS:
-    magic_meth = "__%s__" % op
+    magic_meth = f"__{op}__"
     Proxy.add_proxy_meth(magic_meth, getattr(operator, magic_meth))
 
 # Reflected operators
 for op in REFLECTED_OPERATORS:
-    Proxy.add_proxy_meth("__r%s__" % op, getattr(operator, "__%s__" % op), arg_pos=1)
+    Proxy.add_proxy_meth(f"__r{op}__", getattr(operator, f"__{op}__"), arg_pos=1)
 
 # One offs
 # Only non-operator that needs a reflected version
@@ -238,6 +235,6 @@ class LazyProxy(CallbackProxy):
 
 
 def notproxied(func):
-    """Decorator to add methods to the __notproxied__ list"""
+    """Decorator to add methods to the __notproxied__ list."""
     func.__notproxied__ = True
     return func

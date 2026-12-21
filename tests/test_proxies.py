@@ -216,7 +216,9 @@ class TestProxies:
         assert not hasattr(p, "attribute")
 
     def test_call(self):
-        func = lambda a: a * 2
+        def func(a):
+            return a * 2
+
         p = self.proxify(func)
         assert p(5) == func(5)
 

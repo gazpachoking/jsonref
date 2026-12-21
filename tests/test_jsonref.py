@@ -225,7 +225,10 @@ class TestJsonRef:
     def test_recursive_data_structures_remote(self):
         json1 = {"a": {"$ref": "/json2"}}
         json2 = {"b": {"$ref": "/json1"}}
-        loader = lambda uri: {"/json1": json1, "/json2": json2}[uri]
+
+        def loader(uri):
+            return {"/json1": json1, "/json2": json2}[uri]
+
         result = replace_refs(
             json1, base_uri="/json1", loader=loader, load_on_repr=False
         )

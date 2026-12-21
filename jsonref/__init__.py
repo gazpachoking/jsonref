@@ -1,3 +1,4 @@
+import contextlib
 import functools
 import json
 import warnings
@@ -31,7 +32,7 @@ class JsonRefError(Exception):
         self.cause = self.__cause__ = cause
 
     def __repr__(self):
-        return "<%s: %r>" % (self.__class__.__name__, self.message)
+        return f"<{self.__class__.__name__}: {self.message!r}>"
 
     def __str__(self):
         return str(self.message)
@@ -91,7 +92,7 @@ class JsonRef(LazyProxy):
         _store=None,
     ):
         if not isinstance(refobj.get("$ref"), str):
-            raise ValueError("Not a valid json reference object: %s" % refobj)
+            raise ValueError(f"Not a valid json reference object: {refobj}")
         self.__reference__ = refobj
         self.base_uri = base_uri
         self.loader = jsonloader if loader is None else loader
@@ -105,15 +106,15 @@ class JsonRef(LazyProxy):
 
     @property
     def _ref_kwargs(self):
-        return dict(
-            base_uri=self.base_uri,
-            loader=self.loader,
-            jsonschema=self.jsonschema,
-            load_on_repr=self.load_on_repr,
-            merge_props=self.merge_props,
-            path=self.path,
-            store=self.store,
-        )
+        return {
+            "base_uri": self.base_uri,
+            "loader": self.loader,
+            "jsonschema": self.jsonschema,
+            "load_on_repr": self.load_on_repr,
+            "merge_props": self.merge_props,
+            "path": self.path,
+            "store": self.store,
+        }
 
     @property
     def full_uri(self):
@@ -128,9 +129,7 @@ class JsonRef(LazyProxy):
             try:
                 base_doc = self.loader(uri)
             except Exception as e:
-                raise self._error(
-                    "%s: %s" % (e.__class__.__name__, str(e)), cause=e
-                ) from e
+                raise self._error(f"{e.__class__.__name__}: {e!s}", cause=e) from e
             base_doc = _replace_refs(
                 base_doc, **{**self._ref_kwargs, "base_uri": uri, "recursing": False}
             )
@@ -166,10 +165,8 @@ class JsonRef(LazyProxy):
 
             if isinstance(document, Sequence):
                 # Try to turn an array index to an int
-                try:
+                with contextlib.suppress(ValueError):
                     part = int(part)
-                except ValueError:
-                    pass
             # If a reference points inside itself, it must mean inside reference object, not the referent data
             if document is self:
                 document = self.__reference__
@@ -177,7 +174,7 @@ class JsonRef(LazyProxy):
                 document = document[part]
             except (TypeError, LookupError) as e:
                 raise self._error(
-                    "Unresolvable JSON pointer: %r" % pointer, cause=e
+                    f"Unresolvable JSON pointer: {pointer!r}", cause=e
                 ) from e
         return document
 
@@ -195,7 +192,7 @@ class JsonRef(LazyProxy):
     def __repr__(self):
         if hasattr(self, "cache") or self.load_on_repr:
             return repr(self.__subject__)
-        return "JsonRef(%r)" % self.__reference__
+        return f"JsonRef({self.__reference__!r})"
 
 
 class URIDict(MutableMapping):
@@ -205,7 +202,7 @@ class URIDict(MutableMapping):
         return urlparse.urlsplit(uri).geturl()
 
     def __init__(self, *args, **kwargs):
-        self.store = dict()
+        self.store = {}
         self.store.update(*args, **kwargs)
 
     def __getitem__(self, uri):
@@ -249,7 +246,9 @@ def jsonloader(uri, **kwargs):
         try:
             result = resp.json(**kwargs)
         except TypeError:
-            warnings.warn("requests >=1.2 required for custom kwargs to json.loads")
+            warnings.warn(
+                "requests >=1.2 required for custom kwargs to json.loads", stacklevel=2
+            )
             result = resp.json()
     else:
         # Otherwise, pass off to urllib and assume utf-8
@@ -376,7 +375,7 @@ def _replace_refs(
                 load_on_repr=load_on_repr,
                 merge_props=merge_props,
                 store=store,
-                path=path + (k,),
+                path=(*path, k),
                 recursing=True,
             )
             for k, v in obj.items()
@@ -391,7 +390,7 @@ def _replace_refs(
                 load_on_repr=load_on_repr,
                 merge_props=merge_props,
                 store=store,
-                path=path + (i,),
+                path=(*path, i),
                 recursing=True,
             )
             for i, v in enumerate(obj)
