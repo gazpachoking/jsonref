@@ -383,6 +383,28 @@ class TestJsonRef:
         assert result["b"]["e"] == 3
         loader.assert_called_once_with("http://bar.com/b/otherSchema")
 
+    @pytest.mark.parametrize("lazy_load", [True, False])
+    def test_jsonschema_mode_id_differs_from_retrieval_uri(self, lazy_load):
+        docs = {
+            "http://foo.com/a": {
+                "$id": "http://bar.com/a",
+                "b": {"$ref": "http://foo.com/b"},
+            },
+            "http://foo.com/b": {
+                "$id": "http://bar.com/b",
+                "a": {"$ref": "http://foo.com/a"},
+            },
+        }
+        loader = mock.Mock(side_effect=docs.get)
+        json = {
+            "x": {"$ref": "http://foo.com/a"},
+            "y": {"$ref": "http://foo.com/a"},
+        }
+        result = replace_refs(json, loader=loader, jsonschema=True, lazy_load=lazy_load)
+        assert result["x"]["b"]["a"]["$id"] == "http://bar.com/a"
+        assert result["y"]["$id"] == "http://bar.com/a"
+        assert loader.call_count == 2
+
     def test_jsonref_mode_non_string_is_not_id(self, parametrized_replace_refs):
         base_uri = "http://foo.com/json"
         json = {"id": [1], "$ref": "other"}
