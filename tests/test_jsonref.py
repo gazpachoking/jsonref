@@ -204,6 +204,12 @@ class TestJsonRef:
         # Make sure it followed the refs through documents
         assert test_func.call_count == 2
 
+    def test_no_proxies_root_ref(self):
+        json = {"$ref": "#/defs/a", "defs": {"a": {"b": 1}}}
+        result = replace_refs(json, proxies=False)
+        assert type(result) is dict
+        assert result == {"b": 1}
+
     def test_multi_doc_no_proxies(self):
         docs = {
             "a.json": {"file": "a", "b": {"$ref": "b.json"}},

@@ -338,7 +338,7 @@ def replace_refs(
         recursing=False,
     )
     if not proxies:
-        _walk_refs(result, lambda r: r.__subject__, replace=True)
+        result = _walk_refs(result, lambda r: r.__subject__, replace=True)
     elif not lazy_load:
         _walk_refs(result, lambda r: r.__subject__)
     return result
