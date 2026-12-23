@@ -118,7 +118,7 @@ class JsonRef(LazyProxy):
 
     @property
     def full_uri(self):
-        return urlparse.urljoin(self.base_uri, self.__reference__["$ref"])
+        return _urljoin(self.base_uri, self.__reference__["$ref"])
 
     def callback(self):
         uri, fragment = urlparse.urldefrag(self.full_uri)
@@ -194,6 +194,24 @@ class JsonRef(LazyProxy):
         if hasattr(self, "cache") or self.load_on_repr:
             return repr(self.__subject__)
         return f"JsonRef({self.__reference__!r})"
+
+
+def _urljoin(base, uri):
+    """Join ``uri`` to ``base`` like :func:`urllib.parse.urljoin`, which ignores the
+    base if it has a scheme unknown to urllib, e.g. ``s3://bucket/schema.json``.
+
+    """
+    scheme = urlparse.urlsplit(base).scheme
+    rest = base[len(scheme) :]
+    if (
+        not scheme
+        or scheme in urlparse.uses_relative
+        or not rest.startswith("://")
+        or urlparse.urlsplit(uri).scheme
+    ):
+        return urlparse.urljoin(base, uri)
+    # Relative references work the same for all hierarchical URIs
+    return scheme + urlparse.urljoin("http" + rest, uri).removeprefix("http")
 
 
 class URIDict(MutableMapping):
@@ -364,7 +382,7 @@ def _replace_refs(
         # id changed to $id in later jsonschema versions
         id_ = obj.get("$id") or obj.get("id")
         if isinstance(id_, str):
-            base_uri = urlparse.urljoin(base_uri, id_)
+            base_uri = _urljoin(base_uri, id_)
             store_uri = base_uri
 
     # First recursively iterate through our object, replacing children with JsonRefs
