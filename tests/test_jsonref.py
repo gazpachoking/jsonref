@@ -192,6 +192,46 @@ class TestJsonRef:
         result = replace_refs(json, proxies=False)
         assert result["b"] is result["a"]
 
+    def test_no_proxies_recursive(self):
+        json = {
+            "a": {"$ref": "#/defs/node"},
+            "b": {"$ref": "#/defs/node"},
+            "defs": {"node": {"child": {"$ref": "#/defs/node"}}},
+        }
+        result = replace_refs(json, proxies=False)
+        node = result["defs"]["node"]
+        assert result["a"] is node
+        assert result["b"] is node
+        assert node["child"] is node
+
+    def test_no_proxies_does_not_mix_up_documents(self):
+        docs = {
+            name: {
+                "values": [f"{name}{i}" for i in range(5)],
+                "refs": [{"$ref": f"#/values/{i}"} for i in range(5)],
+            }
+            for name in ("a", "b")
+        }
+        docs["a"]["other"] = {"$ref": "b"}
+        for _ in range(20):
+            result = replace_refs({"a": {"$ref": "a"}}, loader=docs.get, proxies=False)
+            assert result["a"]["refs"] == docs["a"]["values"]
+            assert result["a"]["other"]["refs"] == docs["b"]["values"]
+
+    def test_walk_refs_visits_shared_objects_once(self):
+        class CountingDict(dict):
+            visits = 0
+
+            def items(self):
+                CountingDict.visits += 1
+                return super().items()
+
+        obj = CountingDict()
+        for _ in range(10):
+            obj = CountingDict(a=obj, b=obj)
+        _walk_refs(obj, mock.Mock())
+        assert CountingDict.visits == 11
+
     def test_walk_refs(self):
         docs = {
             "a.json": {"file": "a", "b": {"$ref": "b.json"}},

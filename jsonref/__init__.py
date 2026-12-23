@@ -262,25 +262,30 @@ def jsonloader(uri, **kwargs):
 
 
 def _walk_refs(obj, func, replace=False, _processed=None):
-    # Keep track of already processed items to prevent recursion
-    _processed = _processed or {}
+    # Keep track of already processed items to prevent recursion. The items are stored
+    # along with the results, because an id can be reused once its object is released.
+    if _processed is None:
+        _processed = {}
+    if id(obj) in _processed:
+        return _processed[id(obj)][1]
     if type(obj) is JsonRef:
-        oid = id(obj)
-        if oid in _processed:
-            return _processed[oid]
-        r = func(obj)
-        obj = r if replace else obj
-        _processed[oid] = obj
+        subject = func(obj)
+        if replace:
+            _processed[id(obj)] = (obj, subject)
+            if id(subject) in _processed:
+                return subject
+            obj = subject
+    _processed[id(obj)] = (obj, obj)
     if isinstance(obj, Mapping):
-        for k, v in obj.items():
-            r = _walk_refs(v, func, replace=replace, _processed=_processed)
-            if replace:
-                obj[k] = r
+        children = obj.items()
     elif isinstance(obj, Sequence) and not isinstance(obj, str):
-        for i, v in enumerate(obj):
-            r = _walk_refs(v, func, replace=replace, _processed=_processed)
-            if replace:
-                obj[i] = r
+        children = enumerate(obj)
+    else:
+        return obj
+    for k, v in children:
+        r = _walk_refs(v, func, replace=replace, _processed=_processed)
+        if replace:
+            obj[k] = r
     return obj
 
 
