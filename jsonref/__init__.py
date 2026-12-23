@@ -358,8 +358,9 @@ def _replace_refs(
 ):
     base_uri, frag = urlparse.urldefrag(base_uri)
     store_uri = None  # If this does not get set, we won't store the result
+    retrieval_uri = None
     if not frag and not recursing:
-        store_uri = base_uri
+        store_uri = retrieval_uri = base_uri
     if jsonschema and isinstance(obj, Mapping):
         # id changed to $id in later jsonschema versions
         id_ = obj.get("$id") or obj.get("id")
@@ -415,6 +416,9 @@ def _replace_refs(
     # Store the document with all references replaced in our cache
     if store_uri is not None:
         store[store_uri] = obj
+    # References can also use the URI the document was loaded from instead of its id
+    if retrieval_uri is not None and retrieval_uri not in store:
+        store[retrieval_uri] = obj
 
     return obj
 
