@@ -1,11 +1,12 @@
 import functools
 import operator
+import threading
 from copy import deepcopy
 
 import pytest
 
 from jsonref import replace_refs
-from jsonref.proxytypes import CallbackProxy, LazyProxy, Proxy, notproxied  # noqa: F401
+from jsonref.proxytypes import CallbackProxy, LazyProxy, Proxy, notproxied
 
 
 def cmp(a, b):
@@ -21,6 +22,34 @@ def parametrized_replace_refs(request):
 
 
 _unset = object()
+
+
+def test_attribute_access_while_resolving_in_other_thread():
+    resolving = threading.Event()
+    done = threading.Event()
+
+    class SlowProxy(CallbackProxy):
+        calls = 0
+
+        def slow(self):
+            self.calls += 1
+            if self.calls == 1:
+                resolving.set()
+                done.wait(10)
+            return {"a": 1}
+
+        def __init__(self):
+            super().__init__(self.slow)
+
+    proxy = SlowProxy()
+    thread = threading.Thread(target=lambda: proxy.__subject__)
+    thread.start()
+    try:
+        assert resolving.wait(10)
+        assert list(proxy.items()) == [("a", 1)]
+    finally:
+        done.set()
+        thread.join()
 
 
 class TestProxies:
