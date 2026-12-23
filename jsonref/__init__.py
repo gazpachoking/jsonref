@@ -172,6 +172,8 @@ class JsonRef(LazyProxy):
             if document is self:
                 document = self.__reference__
             try:
+                if isinstance(document, str):
+                    raise TypeError("A string has no members")  # noqa: TRY301
                 document = document[part]
             except (TypeError, LookupError) as e:
                 raise self._error(
