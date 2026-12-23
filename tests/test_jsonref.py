@@ -247,6 +247,25 @@ class TestJsonRef:
         result = parametrized_replace_refs(json)
         assert result == json["sub"]
 
+    def test_refs_next_to_root_reference(self):
+        json = {
+            "$ref": "#/$defs/node",
+            "$defs": {
+                "node": {"child": {"$ref": "#/$defs/node"}, "x": {"$ref": "#/$defs/x"}},
+                "x": [1, 2],
+            },
+        }
+        result = replace_refs(json)
+        assert result["x"] == [1, 2]
+        assert result["child"].__subject__ is result.__subject__
+        assert result["child"]["child"]["x"] == [1, 2]
+
+    def test_refs_next_to_remote_root_reference(self):
+        doc = {"$ref": "#/a", "a": {"b": {"$ref": "#/b"}}, "b": [1, 2]}
+        json = {"$ref": "http://foo.com/a"}
+        result = replace_refs(json, loader={"http://foo.com/a": doc}.get)
+        assert result["b"] == [1, 2]
+
     def test_self_referent_reference_w_merge(self, parametrized_replace_refs):
         json = {"$ref": "#/sub", "extra": "aoeu", "sub": {"main": "aoeu"}}
         result = parametrized_replace_refs(json, merge_props=True)
