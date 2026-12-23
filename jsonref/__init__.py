@@ -158,19 +158,26 @@ class JsonRef(LazyProxy):
         :argument str pointer: a json pointer URI fragment to resolve within it
 
         """
+        root = document
         parts = unquote(pointer.lstrip("/")).split("/") if pointer else []
 
         for part in parts:
             part = part.replace("~1", "/").replace("~0", "~")
 
+            # If a reference points inside itself, it must mean inside reference
+            # object, not the referent data. The same goes for references pointing to
+            # something next to a reference at the root of the document.
+            if document is self or (
+                document is root
+                and type(document) is JsonRef
+                and part in document.__reference__
+            ):
+                document = document.__reference__
+
             if isinstance(document, Sequence):
                 # Try to turn an array index to an int
                 with contextlib.suppress(ValueError):
                     part = int(part)
-            # If a reference points inside itself, it must mean inside reference
-            # object, not the referent data
-            if document is self:
-                document = self.__reference__
             try:
                 document = document[part]
             except (TypeError, LookupError) as e:
