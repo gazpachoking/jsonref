@@ -66,6 +66,8 @@ MAGIC_FUNCS = [
     float,
     iter,
     bytes,
+    format,
+    reversed,
 ]
 
 _oga = object.__getattribute__

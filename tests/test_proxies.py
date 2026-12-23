@@ -39,6 +39,16 @@ class TestProxies:
 
         request.cls.proxify = proxify
 
+    def test_format(self):
+        assert format(self.proxify(5), "03d") == "005"
+        assert f"{self.proxify(1.234):.1f}" == "1.2"
+        assert f"{self.proxify('a'):>3}" == "  a"
+        assert f"{self.proxify([1])}" == "[1]"
+
+    def test_reversed(self):
+        assert list(reversed(self.proxify([1, 2]))) == [2, 1]
+        assert list(reversed(self.proxify({"a": 1, "b": 2}))) == ["b", "a"]
+
     def check_func(self, func, value, other=_unset):
         """Check func works the same with `value` as when `value` is proxied."""
         p = self.proxify(value)
