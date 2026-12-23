@@ -548,6 +548,12 @@ def dumps(obj, **kwargs):
     :param kwargs: Keyword arguments are the same as to :func:`json.dumps`
 
     """
+    default = kwargs.get("default")
+    if default is not None:
+        # This takes precedence over the method of our encoder
+        kwargs["default"] = lambda o: (
+            o.__reference__ if hasattr(o, "__reference__") else default(o)
+        )
     kwargs["cls"] = _ref_encoder_factory(kwargs.get("cls", json.JSONEncoder))
     return json.dumps(obj, **kwargs)
 

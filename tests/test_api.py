@@ -24,6 +24,12 @@ class TestApi:
         # Our dump function should write the original reference
         assert dumps(loaded) == json
 
+    def test_dumps_default(self):
+        loaded = loads("""{"a": [1], "b": {"$ref": "#/a"}}""")
+        loaded["c"] = {1}
+        expected = """{"a": [1], "b": {"$ref": "#/a"}, "c": [1]}"""
+        assert dumps(loaded, default=list) == expected
+
     def test_dump(self, tmpdir):
         json = """[1, 2, {"$ref": "#/0"}, 3]"""
         loaded = loads(json)
