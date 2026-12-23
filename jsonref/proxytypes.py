@@ -3,6 +3,7 @@ https://pypi.python.org/pypi/ProxyTypes.
 """
 
 import operator
+import threading
 from functools import wraps
 
 OPERATORS = [
@@ -72,6 +73,16 @@ _oga = object.__getattribute__
 _osa = object.__setattr__
 
 
+class _NotProxied(threading.local):
+    """Ids of the proxies which have proxying turned off in the current thread."""
+
+    def __init__(self):
+        self.ids = set()
+
+
+_notproxied = _NotProxied()
+
+
 class ProxyMetaClass(type):
     def __new__(mcs, name, bases, dct):
         newcls = super().__new__(mcs, name, bases, dct)
@@ -113,12 +124,14 @@ class ProxyMetaClass(type):
 
         @wraps(method)
         def wrapper(self, *args, **kwargs):
-            notproxied = _oga(self, "__notproxied__")
-            _osa(self, "__notproxied__", True)
+            ids = _notproxied.ids
+            if id(self) in ids:
+                return method(self, *args, **kwargs)
             try:
+                ids.add(id(self))
                 return method(self, *args, **kwargs)
             finally:
-                _osa(self, "__notproxied__", notproxied)
+                ids.discard(id(self))
 
         return wrapper
 
@@ -149,7 +162,7 @@ class Proxy(_ProxyBase):
         """
         if attr in type(proxy).__notproxied__:
             return False
-        return _oga(proxy, "__notproxied__") is not True
+        return id(proxy) not in _notproxied.ids
 
     def __getattribute__(self, attr):
         if Proxy._should_proxy(self, attr):
