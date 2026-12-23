@@ -1,6 +1,7 @@
 import contextlib
 import functools
 import json
+import threading
 import warnings
 from collections.abc import Mapping, MutableMapping, Sequence
 from urllib import parse as urlparse
@@ -36,6 +37,16 @@ class JsonRefError(Exception):
 
     def __str__(self):
         return str(self.message)
+
+
+class _Resolving(threading.local):
+    """Ids of the references which are being resolved in the current thread."""
+
+    def __init__(self):
+        self.ids = set()
+
+
+_resolving = _Resolving()
 
 
 class JsonRef(LazyProxy):
@@ -121,35 +132,42 @@ class JsonRef(LazyProxy):
         return urlparse.urljoin(self.base_uri, self.__reference__["$ref"])
 
     def callback(self):
-        uri, fragment = urlparse.urldefrag(self.full_uri)
+        if id(self) in _resolving.ids:
+            raise self._error("Reference refers to itself through other references.")
+        _resolving.ids.add(id(self))
+        try:
+            uri, fragment = urlparse.urldefrag(self.full_uri)
 
-        # If we already looked this up, return a reference to the same object
-        if uri not in self.store:
-            # Remote ref
-            try:
-                base_doc = self.loader(uri)
-            except Exception as e:
-                raise self._error(f"{e.__class__.__name__}: {e!s}", cause=e) from e
-            base_doc = _replace_refs(
-                base_doc, **{**self._ref_kwargs, "base_uri": uri, "recursing": False}
-            )
-        else:
-            base_doc = self.store[uri]
-        result = self.resolve_pointer(base_doc, fragment)
-        if result is self:
-            raise self._error("Reference refers directly to itself.")
-        if hasattr(result, "__subject__"):
-            result = result.__subject__
-        if (
-            self.merge_props
-            and isinstance(result, Mapping)
-            and len(self.__reference__) > 1
-        ):
-            result = {
-                **result,
-                **{k: v for k, v in self.__reference__.items() if k != "$ref"},
-            }
-        return result
+            # If we already looked this up, return a reference to the same object
+            if uri not in self.store:
+                # Remote ref
+                try:
+                    base_doc = self.loader(uri)
+                except Exception as e:
+                    raise self._error(f"{e.__class__.__name__}: {e!s}", cause=e) from e
+                base_doc = _replace_refs(
+                    base_doc,
+                    **{**self._ref_kwargs, "base_uri": uri, "recursing": False},
+                )
+            else:
+                base_doc = self.store[uri]
+            result = self.resolve_pointer(base_doc, fragment)
+            if result is self:
+                raise self._error("Reference refers directly to itself.")
+            if hasattr(result, "__subject__"):
+                result = result.__subject__
+            if (
+                self.merge_props
+                and isinstance(result, Mapping)
+                and len(self.__reference__) > 1
+            ):
+                result = {
+                    **result,
+                    **{k: v for k, v in self.__reference__.items() if k != "$ref"},
+                }
+            return result
+        finally:
+            _resolving.ids.discard(id(self))
 
     def resolve_pointer(self, document, pointer):
         """Resolve a json pointer ``pointer`` within the referenced ``document``.
