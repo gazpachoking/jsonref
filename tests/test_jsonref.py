@@ -311,6 +311,29 @@ class TestJsonRef:
         assert result == 17
         loader.assert_called_once_with("http://bar.com/foo")
 
+    def test_custom_scheme_resolution(self, parametrized_replace_refs):
+        docs = {
+            "s3://bucket/dir/a.json": {
+                "fragment": {"$ref": "#/value"},
+                "sibling": {"$ref": "b.json"},
+                "parent": {"$ref": "../c.json#/value"},
+                "absolute": {"$ref": "http://foo.com/d.json"},
+                "value": "a",
+            },
+            "s3://bucket/dir/b.json": "b",
+            "s3://bucket/c.json": {"value": "c"},
+            "http://foo.com/d.json": "d",
+        }
+        json = {"a": {"$ref": "s3://bucket/dir/a.json"}, "value": "root"}
+        result = parametrized_replace_refs(json, loader=docs.get)
+        assert result["a"] == {
+            "fragment": "a",
+            "sibling": "b",
+            "parent": "c",
+            "absolute": "d",
+            "value": "a",
+        }
+
     def test_repr_does_not_loop(self):
         json = {"a": ["aoeu", {"$ref": "#/a"}]}
         # By default, python repr recursion detection should handle it
