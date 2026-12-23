@@ -62,6 +62,13 @@ class TestJsonRef:
             with pytest.raises(JsonRefError):
                 result[key].__subject__
 
+    @pytest.mark.parametrize("pointer", ["/a/0", "/a/-1", "/ref/0"])
+    def test_pointer_into_string(self, pointer):
+        json = {"a": "string", "ref": {"$ref": "#/a"}, "b": {"$ref": "#" + pointer}}
+        result = replace_refs(json)
+        with pytest.raises(JsonRefError, match="Unresolvable JSON pointer"):
+            result["b"].__subject__
+
     def test_actual_references_not_copies(self):
         json = {
             "a": ["foobar"],
