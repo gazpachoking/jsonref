@@ -120,33 +120,6 @@ like this::
         result = jsonref.load(file_a, base_uri=file_a_path.as_uri())
 
 
-Restoring reference objects
-===========================
-
-Use :func:`restore_refs` to copy an edited document with its original ``$ref`` objects. This lets you write a document containing circular JSON references with the standard JSON encoder.
-
-.. testcode::
-
-    import json
-    from jsonref import replace_refs, restore_refs
-
-    document = {"tree": {"child": {"$ref": "#/tree"}}}
-    resolved = replace_refs(document)
-    print(json.dumps(restore_refs(resolved), indent=2))
-
-.. testoutput::
-
-    {
-      "tree": {
-        "child": {
-          "$ref": "#/tree"
-        }
-      }
-    }
-
-.. autofunction:: restore_refs
-
-
 :class:`JsonRef` Objects
 ========================
 

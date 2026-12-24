@@ -344,39 +344,6 @@ def replace_refs(
     return result
 
 
-def restore_refs(obj):
-    """Copy a document, replacing its JsonRef proxies with their reference objects.
-
-    Use this with a document returned by :func:`replace_refs` with proxies enabled.
-    It copies the document's current contents and the stored reference objects
-    without loading referenced targets. Ordinary container cycles are preserved.
-
-    :param obj: A document that can contain :class:`JsonRef` proxies.
-    """
-    restored = {}
-
-    def visit(value):
-        if issubclass(type(value), JsonRef):
-            value = value.__reference__
-
-        oid = id(value)
-        if oid in restored:
-            return restored[oid]
-
-        if isinstance(value, Mapping):
-            result = restored[oid] = {}
-            result.update((key, visit(child)) for key, child in value.items())
-        elif isinstance(value, (list, tuple)):
-            result = restored[oid] = []
-            result.extend(visit(child) for child in value)
-        else:
-            return value
-
-        return result
-
-    return visit(obj)
-
-
 def _replace_refs(
     obj,
     *,
@@ -572,6 +539,36 @@ def dump(obj, fp, **kwargs):
     fp.write(dumps(obj, **kwargs))
 
 
+def _restore_refs(obj, _active=None):
+    """Return a copy of `obj` with each :class:`JsonRef` replaced by its original
+    reference object.
+
+    `_active` maps the containers on the current path to their copies, so that a
+    container cycle stays a cycle and the JSON encoder can report it.
+    """
+    # `isinstance` would load the reference
+    if issubclass(type(obj), JsonRef):
+        obj = obj.__reference__
+    if isinstance(obj, tuple):
+        return tuple(_restore_refs(v, _active) for v in obj)
+    if not isinstance(obj, (dict, list)):
+        return obj
+    if _active is None:
+        _active = {}
+    if id(obj) in _active:
+        return _active[id(obj)]
+    result = _active[id(obj)] = {} if isinstance(obj, dict) else []
+    # A comprehension would add a second stack frame per level
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            result[k] = _restore_refs(v, _active)
+    else:
+        for v in obj:
+            result.append(_restore_refs(v, _active))
+    del _active[id(obj)]
+    return result
+
+
 def dumps(obj, **kwargs):
     """Serialize `obj`, which may contain :class:`JsonRef` objects, to a JSON
     formatted string. `JsonRef` objects will be dumped as the original
@@ -582,7 +579,7 @@ def dumps(obj, **kwargs):
 
     """
     kwargs["cls"] = _ref_encoder_factory(kwargs.get("cls", json.JSONEncoder))
-    return json.dumps(obj, **kwargs)
+    return json.dumps(_restore_refs(obj), **kwargs)
 
 
 def _ref_encoder_factory(cls):
