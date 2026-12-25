@@ -254,9 +254,9 @@ def jsonloader(uri, **kwargs):
             )
             result = resp.json()
     else:
-        # Otherwise, pass off to urllib and assume utf-8
+        # Otherwise, pass off to urllib and let json detect the UTF encoding
         with urlopen(uri) as content:  # noqa: S310
-            result = json.loads(content.read().decode("utf-8"), **kwargs)
+            result = json.loads(content.read(), **kwargs)
 
     return result
 

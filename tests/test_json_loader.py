@@ -1,6 +1,8 @@
 import json
 from unittest import mock
 
+import pytest
+
 from jsonref import jsonloader
 
 
@@ -29,3 +31,11 @@ class TestJsonLoader:
             result = jsonloader(ref)
             assert result == data
         urlopen.assert_called_once_with("http://bar")
+
+    @pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "utf-32"])
+    def test_it_detects_the_encoding_of_local_files(self, tmp_path, encoding):
+        data = {"baz": "\u00e9"}
+        path = tmp_path / "doc.json"
+        path.write_bytes(json.dumps(data, ensure_ascii=False).encode(encoding))
+
+        assert jsonloader(path.as_uri()) == data
