@@ -1,8 +1,10 @@
+import array
 import contextlib
 import functools
 import json
 import warnings
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections import defaultdict
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from urllib import parse as urlparse
 from urllib.parse import unquote
 from urllib.request import urlopen
@@ -261,9 +263,76 @@ def jsonloader(uri, **kwargs):
     return result
 
 
+_NON_CONTAINER_SEQUENCES = (str, bytes, bytearray, memoryview, range, array.array)
+
+
+def _construct_mapping(obj, data):
+    obj_type = obj.__class__
+    if obj_type is dict:
+        return data
+    if isinstance(obj, defaultdict):
+        with contextlib.suppress(TypeError):
+            return obj_type(obj.default_factory, data)
+    try:
+        return obj_type(data)
+    except TypeError:
+        if all(isinstance(k, str) for k in data):
+            with contextlib.suppress(TypeError):
+                return obj_type(**data)
+        return data
+
+
+def _construct_sequence(obj, items):
+    obj_type = obj.__class__
+    if obj_type is list:
+        return items
+    if isinstance(obj, tuple) and hasattr(obj_type, "_fields"):
+        with contextlib.suppress(TypeError):
+            return obj_type(*items)
+    try:
+        return obj_type(items)
+    except TypeError:
+        return items
+
+
+def _walk_mapping(obj, func, replace, processed):
+    if isinstance(obj, MutableMapping):
+        for k, v in obj.items():
+            r = _walk_refs(v, func, replace=replace, _processed=processed)
+            if replace:
+                obj[k] = r
+        return obj
+    if replace:
+        data = {
+            k: _walk_refs(v, func, replace=True, _processed=processed)
+            for k, v in obj.items()
+        }
+        return _construct_mapping(obj, data)
+    for v in obj.values():
+        _walk_refs(v, func, replace=False, _processed=processed)
+    return obj
+
+
+def _walk_sequence(obj, func, replace, processed):
+    if isinstance(obj, MutableSequence):
+        for i, v in enumerate(obj):
+            r = _walk_refs(v, func, replace=replace, _processed=processed)
+            if replace:
+                obj[i] = r
+        return obj
+    if replace:
+        items = [_walk_refs(v, func, replace=True, _processed=processed) for v in obj]
+        return _construct_sequence(obj, items)
+    for v in obj:
+        _walk_refs(v, func, replace=False, _processed=processed)
+    return obj
+
+
 def _walk_refs(obj, func, replace=False, _processed=None):
     # Keep track of already processed items to prevent recursion
-    _processed = _processed or {}
+    if _processed is None:
+        _processed = {}
+    oid = None
     if type(obj) is JsonRef:
         oid = id(obj)
         if oid in _processed:
@@ -272,15 +341,11 @@ def _walk_refs(obj, func, replace=False, _processed=None):
         obj = r if replace else obj
         _processed[oid] = obj
     if isinstance(obj, Mapping):
-        for k, v in obj.items():
-            r = _walk_refs(v, func, replace=replace, _processed=_processed)
-            if replace:
-                obj[k] = r
-    elif isinstance(obj, Sequence) and not isinstance(obj, str):
-        for i, v in enumerate(obj):
-            r = _walk_refs(v, func, replace=replace, _processed=_processed)
-            if replace:
-                obj[i] = r
+        obj = _walk_mapping(obj, func, replace, _processed)
+    elif isinstance(obj, Sequence) and not isinstance(obj, _NON_CONTAINER_SEQUENCES):
+        obj = _walk_sequence(obj, func, replace, _processed)
+    if oid is not None:
+        _processed[oid] = obj
     return obj
 
 
@@ -338,7 +403,7 @@ def replace_refs(
         recursing=False,
     )
     if not proxies:
-        _walk_refs(result, lambda r: r.__subject__, replace=True)
+        result = _walk_refs(result, lambda r: r.__subject__, replace=True)
     elif not lazy_load:
         _walk_refs(result, lambda r: r.__subject__)
     return result
@@ -369,7 +434,7 @@ def _replace_refs(
 
     # First recursively iterate through our object, replacing children with JsonRefs
     if isinstance(obj, Mapping):
-        obj = {
+        data = {
             k: _replace_refs(
                 v,
                 base_uri=base_uri,
@@ -383,8 +448,22 @@ def _replace_refs(
             )
             for k, v in obj.items()
         }
-    elif isinstance(obj, Sequence) and not isinstance(obj, str):
-        obj = [
+        # If this object itself was a reference, replace it with a JsonRef
+        if isinstance(data.get("$ref"), str):
+            obj = JsonRef(
+                data,
+                base_uri=base_uri,
+                loader=loader,
+                jsonschema=jsonschema,
+                load_on_repr=load_on_repr,
+                merge_props=merge_props,
+                _path=path,
+                _store=store,
+            )
+        else:
+            obj = _construct_mapping(obj, data)
+    elif isinstance(obj, Sequence) and not isinstance(obj, _NON_CONTAINER_SEQUENCES):
+        items = [
             _replace_refs(
                 v,
                 base_uri=base_uri,
@@ -398,19 +477,7 @@ def _replace_refs(
             )
             for i, v in enumerate(obj)
         ]
-
-    # If this object itself was a reference, replace it with a JsonRef
-    if isinstance(obj, Mapping) and isinstance(obj.get("$ref"), str):
-        obj = JsonRef(
-            obj,
-            base_uri=base_uri,
-            loader=loader,
-            jsonschema=jsonschema,
-            load_on_repr=load_on_repr,
-            merge_props=merge_props,
-            _path=path,
-            _store=store,
-        )
+        obj = _construct_sequence(obj, items)
 
     # Store the document with all references replaced in our cache
     if store_uri is not None:
