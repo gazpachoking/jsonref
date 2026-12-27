@@ -1,5 +1,18 @@
+import array
+import configparser
 import functools
 import itertools
+from collections import (
+    ChainMap,
+    Counter,
+    OrderedDict,
+    UserDict,
+    UserList,
+    defaultdict,
+)
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
+from typing import NamedTuple
 from unittest import mock
 
 import pytest
@@ -8,8 +21,10 @@ from jsonref import (
     JsonRef,
     JsonRefError,
     _walk_refs,
+    dumps,
     replace_refs,
 )
+from jsonref.proxytypes import CallbackProxy, LazyProxy, Proxy
 
 
 def cmp(a, b):
@@ -399,3 +414,241 @@ class TestJsonRef:
         result = parametrized_replace_refs(json, loader=loader)
         assert result == {"a": 1234, "b": 1234}
         loader.assert_called_once_with("mock://aoeu")
+
+    def test_preserves_mapping_types(self, parametrized_replace_refs):
+        class CustomDict(dict):
+            pass
+
+        class CustomMapping(Mapping):
+            def __init__(self, data):
+                self._data = dict(data)
+
+            def __getitem__(self, key):
+                return self._data[key]
+
+            def __iter__(self):
+                return iter(self._data)
+
+            def __len__(self):
+                return len(self._data)
+
+        class KwOnlyMapping(Mapping):
+            def __init__(self, **kwargs):
+                self._data = kwargs
+
+            def __getitem__(self, key):
+                return self._data[key]
+
+            def __iter__(self):
+                return iter(self._data)
+
+            def __len__(self):
+                return len(self._data)
+
+        for mapping_type in (
+            CustomDict,
+            OrderedDict,
+            UserDict,
+            MappingProxyType,
+            ChainMap,
+            Counter,
+            CustomMapping,
+        ):
+            doc = mapping_type({
+                "a": 1,
+                "nested": mapping_type({"x": 2}),
+                "b": {"$ref": "#/a"},
+            })
+            result = parametrized_replace_refs(doc)
+            assert type(result) is mapping_type
+            assert type(result["nested"]) is mapping_type
+            assert result["b"] == 1
+
+        kw_doc = KwOnlyMapping(a=1, nested=KwOnlyMapping(x=2), b={"$ref": "#/a"})
+        kw_result = parametrized_replace_refs(kw_doc)
+        assert type(kw_result) is KwOnlyMapping
+        assert type(kw_result["nested"]) is KwOnlyMapping
+        assert kw_result["b"] == 1
+
+    def test_preserves_defaultdict_types(self, parametrized_replace_refs):
+        dd_doc = defaultdict(list, {"a": 1, "b": {"$ref": "#/a"}})
+        dd_result = parametrized_replace_refs(dd_doc)
+        assert type(dd_result) is defaultdict
+        assert dd_result.default_factory is list
+        assert dd_result["b"] == 1
+        assert dd_result["missing"] == []
+
+        class FixedDefaultDict(defaultdict):
+            def __init__(self, data=()):
+                super().__init__(list, data)
+
+        fixed_doc = FixedDefaultDict({"a": 1, "b": {"$ref": "#/a"}})
+        fixed_result = parametrized_replace_refs(fixed_doc)
+        assert type(fixed_result) is FixedDefaultDict
+        assert fixed_result["b"] == 1
+        assert fixed_result["missing"] == []
+
+    def test_preserves_deferred_dict_access(self):
+        class LazyDict(dict):
+            def __init__(self, data=()):
+                super().__init__(data)
+                self.accessed = []
+
+            def __getitem__(self, key):
+                self.accessed.append(key)
+                return super().__getitem__(key)
+
+        doc = LazyDict({"a": 1, "nested": LazyDict({"x": 2}), "b": {"$ref": "#/a"}})
+        result = replace_refs(doc)
+        assert type(result) is LazyDict
+        assert type(result["nested"]) is LazyDict
+        assert result.accessed == ["nested"]
+        assert result["nested"].accessed == []
+        assert result["b"] == 1
+        assert "b" in result.accessed
+
+    def test_preserves_sequence_types(self, parametrized_replace_refs):
+        class CustomList(list):
+            pass
+
+        class CustomSequence(Sequence):
+            def __init__(self, items):
+                self._items = list(items)
+
+            def __getitem__(self, index):
+                return self._items[index]
+
+            def __len__(self):
+                return len(self._items)
+
+        class Point(NamedTuple):
+            x: int
+            y: object
+
+        for seq_type in (CustomList, tuple, UserList, CustomSequence):
+            doc = seq_type([1, seq_type([2]), {"$ref": "#/0"}])
+            result = parametrized_replace_refs(doc)
+            assert type(result) is seq_type
+            assert type(result[1]) is seq_type
+            assert result[2] == 1
+
+        pt_doc = Point(10, {"$ref": "#/0"})
+        pt_result = parametrized_replace_refs(pt_doc)
+        assert type(pt_result) is Point
+        assert pt_result.x == 10
+        assert pt_result.y == 10
+
+    def test_non_container_sequences_unchanged(self, parametrized_replace_refs):
+        for seq in (b"abc", bytearray(b"abc"), memoryview(b"abc"), range(3)):
+            result = parametrized_replace_refs(seq)
+            assert type(result) is type(seq)
+            assert result == seq
+
+    def test_non_dict_ref_object_serializes_with_dumps(self):
+        for ref_type in (UserDict, MappingProxyType):
+            doc = {"a": 1, "b": ref_type({"$ref": "#/a"})}
+            result = replace_refs(doc)
+            assert result["b"] == 1
+            assert dumps(result) == '{"a": 1, "b": {"$ref": "#/a"}}'
+
+    def test_replace_refs_on_proxies_and_jsonrefs(self):
+        nested_dict = replace_refs({"a": {"x": 1}, "b": {"$ref": "#/a"}})
+        assert replace_refs(nested_dict) == {"a": {"x": 1}, "b": {"x": 1}}
+
+        nested_list = replace_refs({"a": [1, 2], "b": {"$ref": "#/a"}})
+        assert replace_refs(nested_list) == {"a": [1, 2], "b": [1, 2]}
+
+        lazy_list = replace_refs(LazyProxy(lambda: [1, 2]))
+        assert type(lazy_list) is list
+        assert lazy_list == [1, 2]
+
+        lazy_dict = replace_refs(LazyProxy(lambda: {"a": 1}))
+        assert type(lazy_dict) is dict
+        assert lazy_dict == {"a": 1}
+
+        proxied_list = replace_refs(Proxy([1, 2]))
+        assert type(proxied_list) is list
+        assert proxied_list == [1, 2]
+
+        callback_dict = replace_refs(CallbackProxy(lambda: {"a": 1}))
+        assert type(callback_dict) is dict
+        assert callback_dict == {"a": 1}
+
+    def test_walk_refs_updates_processed_immutable_containers(self):
+        def assert_no_jsonref(node, seen=None):
+            if seen is None:
+                seen = set()
+            assert type(node) is not JsonRef
+            if id(node) in seen:
+                return
+            seen.add(id(node))
+            if isinstance(node, Mapping):
+                for value in node.values():
+                    assert_no_jsonref(value, seen)
+            elif isinstance(node, Sequence) and not isinstance(node, (str, bytes)):
+                for value in node:
+                    assert_no_jsonref(value, seen)
+
+        root = MappingProxyType({
+            "box": MappingProxyType({"ref": {"$ref": "#/inner"}}),
+            "copy1": {"$ref": "#/box"},
+            "inner": MappingProxyType({"x": 1, "y": {"$ref": "#/inner/x"}}),
+        })
+        result = replace_refs({"$ref": "doc"}, loader=lambda _: root, proxies=False)
+        assert_no_jsonref(result)
+        assert type(result) is MappingProxyType
+        assert type(result["copy1"]) is MappingProxyType
+        assert type(result["copy1"]["ref"]) is MappingProxyType
+        assert result["copy1"]["ref"]["y"] == 1
+
+        processed = {}
+        direct_ref = replace_refs({"a": 1, "b": {"$ref": "#/a"}})["b"]
+        _walk_refs(direct_ref, lambda r: r.__subject__, _processed=processed)
+        assert id(direct_ref) in processed
+
+    def test_non_container_array_and_fallback_types(self, parametrized_replace_refs):
+        buf = array.array("i", [1, 2])
+        buf_result = parametrized_replace_refs(buf)
+        assert type(buf_result) is array.array
+        assert buf_result == buf
+
+        parser = configparser.ConfigParser()
+        parser.read_dict({"sec": {"k": "v"}})
+        sec_result = parametrized_replace_refs(parser["sec"])
+        assert type(sec_result) is dict
+        assert sec_result == {"k": "v"}
+
+        class TaggedMapping(Mapping):
+            def __init__(self, tag, data):
+                self.tag = tag
+                self._data = data
+
+            def __getitem__(self, key):
+                return self._data[key]
+
+            def __iter__(self):
+                return iter(self._data)
+
+            def __len__(self):
+                return len(self._data)
+
+        class TaggedSequence(Sequence):
+            def __init__(self, tag, items):
+                self.tag = tag
+                self._items = items
+
+            def __getitem__(self, index):
+                return self._items[index]
+
+            def __len__(self):
+                return len(self._items)
+
+        tm_result = parametrized_replace_refs(
+            TaggedMapping("t", {"a": 1, "b": {"$ref": "#/a"}})
+        )
+        assert type(tm_result) is dict
+        assert tm_result == {"a": 1, "b": 1}
+
+        ts_result = parametrized_replace_refs(TaggedSequence("t", [1, {"$ref": "#/0"}]))
+        assert type(ts_result) is list
+        assert ts_result == [1, 1]

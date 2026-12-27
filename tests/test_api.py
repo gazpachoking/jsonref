@@ -1,3 +1,5 @@
+from collections import OrderedDict
+
 from jsonref import dump, dumps, load, loads
 
 
@@ -10,6 +12,20 @@ class TestApi:
         json = """{"a": 5.5, "b": {"$ref": "#/a"}}"""
         loaded = loads(json, parse_float=lambda x: int(float(x)))
         assert loaded["a"] == loaded["b"] == 5
+
+    def test_loads_preserves_hook_mapping_types(self):
+        class CustomDict(dict):
+            pass
+
+        json = """{"b": 1, "a": {"$ref": "#/b"}}"""
+        hook_loaded = loads(json, object_hook=CustomDict)
+        assert type(hook_loaded) is CustomDict
+        assert hook_loaded["a"] == 1
+
+        pairs_loaded = loads(json, object_pairs_hook=OrderedDict)
+        assert type(pairs_loaded) is OrderedDict
+        assert list(pairs_loaded.keys()) == ["b", "a"]
+        assert pairs_loaded["a"] == 1
 
     def test_load(self, tmpdir):
         json = """{"a": 1, "b": {"$ref": "#/a"}}"""
