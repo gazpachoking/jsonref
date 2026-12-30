@@ -215,6 +215,17 @@ class TestProxies:
         assert not hasattr(v, "attribute")
         assert not hasattr(p, "attribute")
 
+    def test_delete_existing_attribute(self):
+        class Item:
+            def __init__(self):
+                self.value = 1
+
+        proxy = self.proxify(Item())
+        del proxy.value
+        assert not hasattr(proxy.__subject__, "value")
+        with pytest.raises(AttributeError):
+            del proxy.value
+
     def test_call(self):
         def func(a):
             return a * 2
