@@ -159,12 +159,14 @@ class Proxy(_ProxyBase):
     def __setattr__(self, attr, val):
         if Proxy._should_proxy(self, attr):
             setattr(self.__subject__, attr, val)
-        _osa(self, attr, val)
+        else:
+            _osa(self, attr, val)
 
     def __delattr__(self, attr):
         if Proxy._should_proxy(self, attr):
             delattr(self.__subject__, attr)
-        object.__delattr__(self, attr)
+        else:
+            object.__delattr__(self, attr)
 
     def __call__(self, *args, **kw):
         return self.__subject__(*args, **kw)
